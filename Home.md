@@ -2,6 +2,8 @@
 
 MaxAuth is a proxy-first authentication plugin for Minecraft networks. It protects cracked accounts with passwords, supports premium players, manages UUIDs, sessions, two-factor authentication, captcha maps, backend protection, and safe migration from JPremium.
 
+MaxAuth is designed as a modern successor to JPremium. It keeps the core authentication ideas and migration path familiar for existing JPremium networks, while adding MaxAuth-specific configuration, messages, backend protections, diagnostics, and audit tooling.
+
 MaxAuth has two parts:
 
 - **Proxy plugin** for Velocity or BungeeCord.
@@ -762,6 +764,8 @@ connectionPoolIdle: 1
 ## JPremium Migration
 
 MaxAuth can migrate data from the original JPremium SQL table `user_profiles`.
+
+This is intended for networks that are replacing JPremium with MaxAuth and want to keep existing registered accounts, premium UUID links, password hashes, email addresses, sessions, addresses, and timestamps where the old table contains them.
 
 On proxy startup, MaxAuth checks the current database. If the table `user_profiles` exists and the target MaxAuth table is different, for example `maxauth_users`, MaxAuth creates or updates:
 
