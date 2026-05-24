@@ -186,15 +186,58 @@ Hesla:
 
 ```yml
 confirmPassword: true
-passwordHashingAlgorithm: SHA256
+passwordHashingAlgorithm: ARGON2ID
 safePasswordPattern: '[\S]{6,25}'
 ```
 
-Podporované algoritmy:
+Algoritmy nastavitelné pro nová hesla:
 
-- `SHA256`
-- `SHA512`
-- `BCRYPT`
+- `ARGON2ID` - doporučeno pro nové instalace.
+- `BCRYPT` - doporučeno, pokud chceš široce kompatibilní moderní hash.
+- `PBKDF2_SHA256`
+- `PBKDF2_SHA512`
+- `SALTEDSHA512`
+- `SHA256` - MaxAuth salted SHA-256, ponecháno kvůli kompatibilitě existujících configů.
+- `SHA512` - MaxAuth salted SHA-512, ponecháno kvůli kompatibilitě existujících configů.
+
+`SHA256` a `SHA512` jsou salted MaxAuth hashe. Klasické nesolené SHA hashe se akceptují jen pro migraci jako `CSHA256` a `CSHA512`.
+
+Uložené hashe hesel obsahují prefix algoritmu, takže MaxAuth umí ověřit i starší hashe po změně `passwordHashingAlgorithm`.
+
+```yml
+rehashPasswordWhenUsingDifferentAlgorithm: true
+```
+
+Při zapnutí MaxAuth po úspěšném loginu znovu zahashuje heslo hráče, pokud uložený hash používá jiný algoritmus než aktuální konfigurace. Hodí se to při migraci existujících účtů na `ARGON2ID` nebo `BCRYPT`.
+
+Migrační algoritmy akceptované z databáze:
+
+- `SALTEDSHA256`
+- `DOUBLE_SHA512`
+- `AUTHME_SHA256`
+- `AUTHME_SHA`
+- `PBKDF2`
+- `CSHA256`
+- `CSHA512`
+- `MD5VB`
+- `IPB3`
+- `IPB4`
+- `JOOMLA`
+- `MYBB`
+- `PHPBB`
+- `PHPFUSION`
+- `SMF`
+- `WBB3`
+- `WBB4`
+- `XFBCRYPT`
+- `ROYALAUTH`
+- `MD5`
+- `SHA1`
+- `DOUBLE_MD5`
+- `DOUBLE_SHA1`
+- `BCRYPT2Y`
+
+Tyto migrační algoritmy se akceptují pouze pro ověření starých hesel. Pro nové registrace by se používat neměly.
 
 Sessions:
 
