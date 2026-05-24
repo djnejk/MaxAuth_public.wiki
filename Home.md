@@ -212,15 +212,58 @@ Passwords:
 
 ```yml
 confirmPassword: true
-passwordHashingAlgorithm: SHA256
+passwordHashingAlgorithm: ARGON2ID
 safePasswordPattern: '[\S]{6,25}'
 ```
 
-Supported algorithms:
+Configurable algorithms for new passwords:
 
-- `SHA256`
-- `SHA512`
-- `BCRYPT`
+- `ARGON2ID` - recommended for new installations.
+- `BCRYPT` - recommended when you want a widely compatible modern hash.
+- `PBKDF2_SHA256`
+- `PBKDF2_SHA512`
+- `SALTEDSHA512`
+- `SHA256` - MaxAuth salted SHA-256, kept for compatibility with existing configs.
+- `SHA512` - MaxAuth salted SHA-512, kept for compatibility with existing configs.
+
+`SHA256` and `SHA512` are salted MaxAuth hashes. Classic unsalted SHA hashes are accepted only for migration as `CSHA256` and `CSHA512`.
+
+Stored password hashes include the algorithm prefix, so MaxAuth can still verify older hashes after changing `passwordHashingAlgorithm`.
+
+```yml
+rehashPasswordWhenUsingDifferentAlgorithm: true
+```
+
+When enabled, MaxAuth re-hashes the player's password after a successful login if the stored hash uses a different algorithm than the current configuration. This is useful when migrating existing accounts to `ARGON2ID` or `BCRYPT`.
+
+Migration-only algorithms accepted from the database:
+
+- `SALTEDSHA256`
+- `DOUBLE_SHA512`
+- `AUTHME_SHA256`
+- `AUTHME_SHA`
+- `PBKDF2`
+- `CSHA256`
+- `CSHA512`
+- `MD5VB`
+- `IPB3`
+- `IPB4`
+- `JOOMLA`
+- `MYBB`
+- `PHPBB`
+- `PHPFUSION`
+- `SMF`
+- `WBB3`
+- `WBB4`
+- `XFBCRYPT`
+- `ROYALAUTH`
+- `MD5`
+- `SHA1`
+- `DOUBLE_MD5`
+- `DOUBLE_SHA1`
+- `BCRYPT2Y`
+
+These migration-only algorithms are accepted for verification only. They should not be used for new registrations.
 
 Sessions:
 
