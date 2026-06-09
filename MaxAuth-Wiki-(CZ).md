@@ -263,11 +263,20 @@ mailPort: 25
 mailUser: ''
 mailPassword: ''
 mailName: Your server name
+mailEncryption: STARTTLS
 mailUseTLS: true
 passwordRecoverySubject: The password recovery
 ```
 
 Při `emailEnabled: false` se neposílají email reminder zprávy a vypnou se `/changeemailaddress`, `/requestpasswordrecovery`, `/confirmpasswordrecovery` i odpovídající `/maxauth` admin subcommandy.
+
+`mailEncryption` určuje, jak se MaxAuth připojí na SMTP server:
+
+- `NONE` pro obyčejné SMTP.
+- `STARTTLS` pro SMTP servery, které spojení po navázání povýší na šifrované, typicky port `587`.
+- `SSL` pro implicitní TLS SMTP servery, typicky port `465`.
+
+`mailUseTLS` zůstává jen jako kompatibilní fallback pro starší configy. Nové nastavení by mělo používat `mailEncryption`.
 
 2FA:
 
@@ -416,11 +425,16 @@ Pokud je zapnuté `riskyCommandsConfirmation`, rizikové akce vyžadují potvrze
 ```text
 /changeemailaddress <password> <email>
 /requestpasswordrecovery <email>
-/confirmpasswordrecovery <recovery-code> <password>
-/confirmpasswordrecovery <recovery-code> <password> <password>
+/confirmpasswordrecovery <recovery-code> <password> [password]
 ```
 
-Recovery funguje jen se správně nastaveným SMTP v proxy configu.
+Recovery funguje jen se správně nastaveným SMTP v proxy configu. Hráčské recovery příkazy fungují pouze během login fáze, tedy před tím, než se hráč přihlásí. Díky tomu nejde spouštět ani potvrzovat obnovu hesla z už přihlášené session.
+
+Pokud je zapnuté `confirmPassword`, `/confirmpasswordrecovery` vyžaduje zopakované heslo:
+
+```text
+/confirmpasswordrecovery <recovery-code> <password> <password>
+```
 
 Discord audit webhooky:
 
@@ -477,8 +491,11 @@ Základ:
 /maxauth reload
 /maxauth configcheck
 /maxauth checkflow
+/maxauth testmail <email>
 /maxauth spawnset
 ```
+
+`/maxauth testmail <email>` pošle diagnostický recovery e-mail s nickem vykonavatele příkazu a recovery kódem `123456`. Do chatu vypíše SMTP host, port, režim šifrování, dobu odeslání a stav úspěchu nebo chyby.
 
 Správa profilů:
 
