@@ -572,7 +572,9 @@ Permission je defaultně pro OP.
 Bedrock chování závisí na:
 
 ```yml
-floodgateSupport: true
+floodgateSupport:
+  enabled: true
+  useApiVerification: true
 ```
 
 Při zapnuté podpoře plugin upravuje UUID a chování pro Floodgate/Geyser hráče.
