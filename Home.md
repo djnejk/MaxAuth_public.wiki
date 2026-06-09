@@ -598,10 +598,12 @@ This permission defaults to OP.
 Bedrock behavior depends on:
 
 ```yml
-floodgateSupport: true
+floodgateSupport:
+  enabled: true
+  useApiVerification: true
 ```
 
-When enabled, MaxAuth adjusts UUID and behavior for Floodgate/Geyser players.
+When enabled, MaxAuth adjusts UUID and behavior for Floodgate/Geyser players. API verification uses Floodgate API when available for more accurate detection, especially linked Bedrock-Java accounts.
 
 ## Two-Factor Authentication
 
