@@ -289,11 +289,20 @@ mailPort: 25
 mailUser: ''
 mailPassword: ''
 mailName: Your server name
+mailEncryption: STARTTLS
 mailUseTLS: true
 passwordRecoverySubject: The password recovery
 ```
 
 When `emailEnabled: false`, email reminder messages are not sent, and `/changeemailaddress`, `/requestpasswordrecovery`, `/confirmpasswordrecovery`, and the matching `/maxauth` admin subcommands are disabled.
+
+`mailEncryption` controls how MaxAuth connects to the SMTP server:
+
+- `NONE` for plain SMTP.
+- `STARTTLS` for SMTP servers that upgrade the connection, commonly port `587`.
+- `SSL` for implicit TLS SMTP servers, commonly port `465`.
+
+`mailUseTLS` is kept only as a compatibility fallback for older configs. New setups should use `mailEncryption`.
 
 Two-factor authentication:
 
@@ -463,11 +472,16 @@ When `riskyCommandsConfirmation` is enabled, risky actions require `/confirm`.
 ```text
 /changeemailaddress <password> <email>
 /requestpasswordrecovery <email>
-/confirmpasswordrecovery <recovery-code> <password>
-/confirmpasswordrecovery <recovery-code> <password> <password>
+/confirmpasswordrecovery <recovery-code> <password> [password]
 ```
 
-Recovery works only with correctly configured SMTP settings in the proxy config.
+Recovery works only with correctly configured SMTP settings in the proxy config. Player recovery commands are available only during the login phase, before the player logs in. This prevents already authenticated players from starting or confirming recovery from an active session.
+
+If `confirmPassword` is enabled, `/confirmpasswordrecovery` requires the repeated password:
+
+```text
+/confirmpasswordrecovery <recovery-code> <password> <password>
+```
 
 ### Two-Factor Authentication
 
@@ -503,8 +517,11 @@ Basic commands:
 /maxauth reload
 /maxauth configcheck
 /maxauth checkflow
+/maxauth testmail <email>
 /maxauth spawnset
 ```
+
+`/maxauth testmail <email>` sends a diagnostic recovery email using the executor's current nickname placeholder and recovery code `123456`. It reports the SMTP host, port, encryption mode, elapsed send time, and success or failure status in chat.
 
 Profile lookup and management:
 
