@@ -2,7 +2,10 @@
 
 Pro převod autentizačních účtů z **jPremium** nebo **MaxAuth BETA (0.9.x a starší)** do MaxAuth 1.0.0 a novějšího použij samostatný **MaxAuth Migration Tool**. Serverový plugin staré řádky sám neimportuje.
 
-Veřejná adresa této stránky je [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration).
+## Stažení
+
+- [Repozitář MaxAuth Migration Tool](https://github.com/djnejk/MaxAuth_MigrationTool)
+- [Stáhnout nejnovější release](https://github.com/djnejk/MaxAuth_MigrationTool/releases/latest)
 
 ## Podporované migrační cesty
 
@@ -112,4 +115,3 @@ Nikdy nemaž ani nepřejmenovávej jedinou kopii legacy dat jen kvůli skrytí w
 ## Rollback
 
 Pokud ověření selže, vypni všechny writery a obnov databázi před migrací, pluginové složky a předchozí proxy/backend JARy jako jeden koordinovaný celek. Nekombinuj obnovená legacy data s částečně naplněným novým cílem. Pro další staging pokus zachovej preview nástroje, seznam přeskočených řádků, mapování opravených UUID, SQL export i logy.
-
