@@ -1,13 +1,15 @@
 # MaxAuth Wiki
 
-MaxAuth is a proxy-first authentication plugin for Minecraft networks. It protects cracked accounts with passwords, supports premium players, manages UUIDs, sessions, two-factor authentication, captcha maps, backend protection, and safe migration from JPremium.
+MaxAuth is a proxy-first authentication and identity plugin for Minecraft networks. It protects cracked accounts with passwords, verifies premium Java players through the current connection, recognizes Bedrock players through Floodgate API proof, assigns stable backend UUIDs, and keeps unauthenticated players isolated from protected servers.
 
-MaxAuth is designed as a modern successor to JPremium. It keeps the core authentication ideas and migration path familiar for existing JPremium networks, while adding MaxAuth-specific configuration, messages, backend protections, diagnostics, and audit tooling.
+MaxAuth is designed as a modern successor to JPremium. Version 1.0 replaces the earlier MaxAuth BETA authentication model with explicit account types, connection-bound identity proof, signed proxy/backend state, and a separate migration tool.
+
+**Public links:** [Download on SpigotMC](https://www.spigotmc.org/resources/135024/) · [Authentication Flow](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Flow) · [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) · [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration) · [Issues](https://github.com/djnejk/MaxAuth_public/issues)
 
 MaxAuth has two parts:
 
 - **Proxy plugin** for Velocity or BungeeCord.
-- **Backend plugin** for Paper/Spigot servers behind the proxy.
+- **Backend plugin** for Paper, Purpur, Spigot, or Folia servers behind the proxy.
 
 The proxy plugin is the main authority. It decides whether a player is premium, cracked, or Bedrock, which UUID they should use, whether they are authenticated, where they should be redirected, and which profile is stored in the database.
 
@@ -29,8 +31,9 @@ The backend plugin protects players during authorization. It can restrict moveme
 - [Limbo and Main Servers](#limbo-and-main-servers)
 - [Messages](#messages)
 - [Automatic File Updates](#automatic-file-updates)
+- [Runtime Libraries](#runtime-libraries)
 - [Database](#database)
-- [JPremium Migration](#jpremium-migration)
+- [Data Migration](#data-migration)
 - [Backend Security](#backend-security)
 - [Troubleshooting](#troubleshooting)
 - [Recommended Minimal Setup](#recommended-minimal-setup)
@@ -45,7 +48,9 @@ Proxy:
 Backend:
 
 - Paper
+- Purpur
 - Spigot
+- Folia
 
 Databases:
 
@@ -61,7 +66,7 @@ Java:
 Optional backend plugins:
 
 - ProtocolLib
-- BungeeGuard
+- BungeeGuard 1.4.0 or newer (older releases have known security issues)
 - PlaceholderAPI
 
 ## Core Concept
@@ -72,7 +77,7 @@ A player connects to the proxy. The proxy detects the account type, loads or cre
 
 Unauthenticated cracked players are sent to a limbo server. The backend plugin keeps them restricted until they authenticate. After a successful login or registration, the proxy sends the new auth state to the backend and optionally redirects the player to a main server.
 
-Premium players are verified through the Mojang resolver and can be logged in automatically. Bedrock players can be handled through Floodgate/Geyser support when enabled.
+For a new nickname, the Mojang resolver decides which verification path must be attempted; the lookup itself never authenticates a player. Premium access is granted only after matching online-mode proof from the current connection. Bedrock access similarly requires connection-specific Floodgate API proof. Client-provided UUIDs, UUID shapes, and nickname prefixes are never accepted as identity proof.
 
 ## Installation
 
@@ -91,6 +96,21 @@ bungee/plugins/
 ```
 
 On first startup, MaxAuth generates the proxy configuration. If the plugin detects that required configuration is still missing, it prints a large warning in the console and shuts the proxy down. This prevents players from joining without auth and UUID protection.
+
+### BungeeCord setup
+
+BungeeCord `config.yml` must contain:
+
+```yml
+online_mode: false
+ip_forward: true
+```
+
+MaxAuth selects online or offline mode separately for each connection. It therefore refuses to start when Bungee is globally online or UUID forwarding is disabled. Each backend must use `online-mode=false`, enable Bungee forwarding, and accept connections only from the proxy. Official BungeeCord 1.21 build 2104 is the tested baseline. Waterfall is not currently release-validated.
+
+Without BungeeGuard, configure the same MaxAuth `accessToken` on Bungee and every backend. MaxAuth writes the token into the backend handshake before Bungee appends the forwarded IP, stable UUID, and profile properties. With BungeeGuard 1.4.0 or newer installed on both proxy and backend, BungeeGuard owns handshake admission and MaxAuth keeps its separately signed state channel. Older BungeeGuard releases have known security issues. Startup logs which mode is active.
+
+`log_commands: true` is supported. MaxAuth filters Bungee's own command log and removes arguments from player authentication commands and sensitive `/maxauth`/`/mauth` subcommands. Custom login aliases are included and update on `/maxauth reload`.
 
 ### Backend
 
@@ -129,10 +149,11 @@ Supported values:
 - `MARIADB`
 - `POSTGRESQL`
 
-Database table name:
+Database table settings:
 
 ```yml
-storageTableName: maxauth_users
+storageTablePrefix: 'maxauth_'
+storageTableName: '' # legacy detector only; leave empty
 ```
 
 MySQL/MariaDB/PostgreSQL settings:
@@ -174,17 +195,22 @@ Redirects after authorization:
 ```yml
 afterRegisterRedirect: true
 afterLoginRedirect: true
+lastServerRedirection: false
+allowPlayerLastServerRedirection: false
 ```
 
 When redirects are enabled, login/register success messages are shown after the player reaches a main server. When disabled, the success message is shown immediately on the current server.
+`lastServerRedirection` is the global switch and redirects every authenticated player to their available last server.
+When the global switch is off, `allowPlayerLastServerRedirection` lets individual authenticated players opt in with `/maxauth lastserver`.
 
 Premium account handling:
 
 ```yml
 registerPremiumUsers: true
-detectPremiumUniqueIdsInHandshake: true
-secondLoginCracked: false
+premiumNamePolicy: REQUIRE_ONLINE_PROOF
 ```
+
+Java premium access is granted only after online-mode verification for the current connection. Client handshake UUIDs and failed-verification reconnects are never accepted as proof. Bedrock detection requires Floodgate API verification.
 
 UUID mode:
 
@@ -341,10 +367,13 @@ Access token:
 
 ```yml
 accessToken: 'same-token-as-proxy'
+previousAccessToken: '' # temporary old token only during a coordinated rotation
 accessTokenDisabled: false
 ```
 
 Only set `accessTokenDisabled: true` when the backend is protected in another way, for example by a firewall, BungeeGuard, or Velocity modern forwarding.
+
+On BungeeCord without BungeeGuard, MaxAuth injects this token into the backend handshake before Bungee appends the forwarded address, UUID, and profile properties. If that handshake rewrite is unavailable, the login is rejected instead of allowing an unprotected backend connection.
 
 Trusted proxy IPs:
 
@@ -445,6 +474,14 @@ The `/register` format depends on:
 
 `/destroysession` removes the session.
 
+### Last Server Preference
+
+```text
+/maxauth lastserver
+```
+
+This authenticated-player command toggles and persists the player's own last-server redirect preference. It is available only when `allowPlayerLastServerRedirection` is enabled. A globally enabled `lastServerRedirection` remains authoritative and redirects all authenticated players regardless of their personal preference.
+
 ### Passwords
 
 ```text
@@ -517,11 +554,20 @@ Basic commands:
 /maxauth reload
 /maxauth configcheck
 /maxauth checkflow
+/maxauth authaudit
+/maxauth pending <list|clear <account>>
+/maxauth repairuuid <account> <uuid|generate> [confirm]
+/maxauth allowcrackedname <nickname>
+/maxauth removecrackedname <nickname>
 /maxauth testmail <email>
 /maxauth spawnset
 ```
 
 `/maxauth testmail <email>` sends a diagnostic recovery email using the executor's current nickname placeholder and recovery code `123456`. It reports the SMTP host, port, encryption mode, elapsed send time, and success or failure status in chat.
+
+`authaudit` reruns the fail-closed current-schema storage integrity audit. `pending` lists or clears stale Mojang claims. `repairuuid` requires an offline account, displays a preview, checks collisions/protected accounts, and changes the stable backend UUID only with the explicit `confirm` argument. Legacy MaxAuth BETA/JPremium account conversion is performed outside the plugin with the **MaxAuth Migration Tool**; follow [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration). External permissions and playerdata must be migrated separately; follow [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery).
+
+`allowcrackedname` is an explicit, one-time exception for a cracked player using a nickname owned by an official Minecraft account. MaxAuth verifies the Mojang name and collision state before storing the authorization. The next first join creates a normal `CRACKED` account, consumes the authorization after saving it, and still requires registration/login. It never creates or authenticates a premium identity. `removecrackedname` removes an unused authorization.
 
 Profile lookup and management:
 
@@ -605,10 +651,10 @@ This permission defaults to OP.
 
 ### Premium Player
 
-1. The proxy verifies the nickname through Mojang.
-2. The player receives an online UUID.
-3. Depending on config, the profile is created automatically.
-4. The player is logged in without a password.
+1. Mojang profile lookup discovers the expected identity but does not authenticate the client.
+2. The proxy requires online-mode proof for this connection and checks the verified UUID.
+3. Depending on config, the profile is created automatically only after that proof succeeds.
+4. Failed or missing proof is denied; it never falls back to premium access.
 
 ### Bedrock Player
 
@@ -617,10 +663,9 @@ Bedrock behavior depends on:
 ```yml
 floodgateSupport:
   enabled: true
-  useApiVerification: true
 ```
 
-When enabled, MaxAuth adjusts UUID and behavior for Floodgate/Geyser players. API verification uses Floodgate API when available for more accurate detection, especially linked Bedrock-Java accounts.
+When enabled, MaxAuth requires Floodgate API membership and revalidates the identity before login completes. UUID patterns are never used as a fallback. A Bedrock identity linked to the same Mojang UUID shares one `LINKED` account safely.
 
 ## Two-Factor Authentication
 
@@ -701,7 +746,9 @@ Multiple servers can be configured:
 mainServerNames: [lobby, survival, skyblock]
 ```
 
-Multiple entries work as fallbacks. If the first server is unavailable, MaxAuth can use another available server from the list.
+Multiple entries work as fallbacks. MaxAuth tries each registered fallback at most once per connection chain. If every target is unavailable, the player is disconnected with the configurable `serverUnavailable` message instead of entering a redirect loop.
+
+On BungeeCord, unauthenticated players may use Bungee's automatic lobby fallback only when the target is another configured limbo server. A fallback to a main server is denied. Both initial (`CONNECTING`) and in-game (`CONNECTED`) backend kicks are handled; when no safe target remains, the player receives `serverUnavailable`.
 
 ## Messages
 
@@ -795,6 +842,14 @@ This applies to:
 
 When a new setting is added in an update, MaxAuth adds it to the top of the existing file together with comments from the default resource.
 
+## Runtime Libraries
+
+MaxAuth is distributed as a thin JAR. BungeeCord resolves common proxy libraries from the Maven coordinates in its plugin descriptor, while Velocity stores its common runtime set in the MaxAuth library cache. Both proxies load only the JDBC driver selected by `storageType`.
+
+MaxAuth-managed downloads use HTTPS, pinned SHA-256 checksums, temporary `.part` files, and atomic replacement where available. Cached MaxAuth-managed artifacts are verified at startup. Changing `storageType` requires a full proxy restart; the newly selected driver is then verified or downloaded. If a required artifact cannot be downloaded, verified, or loaded, proxy startup fails closed.
+
+The console prints a colored `[MaxAuth Libraries]` report with `CACHED`, `DOWNLOAD`, `VERIFIED`, and `LOADED` states. The first configured start needs outbound HTTPS access. See [Runtime Libraries](https://github.com/djnejk/MaxAuth_public/wiki/Runtime-Libraries) for repository details, offline preparation, and troubleshooting.
+
 ## Database
 
 SQLite is the simplest option for testing or small servers.
@@ -813,7 +868,7 @@ storageHost: '127.0.0.1'
 storagePort: 3306
 storageDatabase: 'maxauth'
 storageUser: 'maxauth'
-storagePassword: 'password'
+storagePassword: '<database-password>'
 ```
 
 On hosts with low connection limits, use a smaller pool:
@@ -823,52 +878,19 @@ connectionPoolSize: 3
 connectionPoolIdle: 1
 ```
 
-## JPremium Migration
+## Data Migration
 
-MaxAuth can migrate data from the original JPremium SQL table `user_profiles`.
+MaxAuth 1.0.0 does not contain an in-plugin importer for MaxAuth BETA or jPremium. Use the separate **MaxAuth Migration Tool** by following [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration) while the network is closed, first against a restored backup in staging.
 
-This is intended for networks that are replacing JPremium with MaxAuth and want to keep existing registered accounts, premium UUID links, password hashes, email addresses, sessions, addresses, and timestamps where the old table contains them.
+The tool recognizes the standard jPremium `user_profiles` table and the MaxAuth BETA table, normally `maxauth_users`. It supports SQLite, MySQL, MariaDB, and PostgreSQL sources and destinations, and it can export a standalone SQL script. Its preview reports migrated and skipped rows, repaired invalid UUIDs, collisions, and legacy premium identities that need fresh verification.
 
-On proxy startup, MaxAuth checks the current database. If the table `user_profiles` exists and the target MaxAuth table is different, for example `maxauth_users`, MaxAuth creates or updates:
+The plugin directory is not moved or renamed. Existing configuration files remain in place and newly introduced settings are added automatically. Active storage uses `storageTablePrefix`; the default `maxauth_` creates `maxauth_accounts`, `maxauth_identities`, and `maxauth_metadata`.
 
-```text
-plugins/maxauth/migrate_DB.yml
-```
+The deprecated `storageTableName` setting is retained only to detect an old configuration and must be empty after migration. Any non-empty value blocks startup and stops the proxy before the database connection or new authentication schema is initialized. The console links to [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration) and tells already-migrated installations to set `storageTableName: ''`. An empty value disables legacy detection completely; MaxAuth does not search for legacy tables and never reads, imports, or modifies legacy account rows.
 
-The file contains a pre-report with counts:
+Accounts marked `MIGRATED` by the external tool are treated exactly as `CRACKED` for login and authorization and never grant premium or Bedrock access by themselves. The first cracked connection persists `CRACKED`; a successful provider proof persists the verified account type. Always preserve the source and a complete database backup until staging validation succeeds.
 
-- `legacyAccounts` - number of rows in the old JPremium table.
-- `existingMaxAuthAccounts` - number of accounts in the target MaxAuth table.
-- `accountsToMigrate` - number of rows that can be migrated.
-- `collisionRowsToSkip` - number of rows skipped because of a collision.
-- `collisionsByUniqueId` - UUID collisions.
-- `collisionsByPremiumId` - premium UUID collisions.
-- `collisionsByNickname` - last nickname collisions.
-- `missingRequiredColumns` - missing columns if the old table is not compatible.
-
-Migration is manually confirmed. The generated file initially contains:
-
-```yml
-migrateAfterRestart: false
-```
-
-After reviewing the report, set:
-
-```yml
-migrateAfterRestart: true
-```
-
-Then restart the proxy. MaxAuth migrates the data into the current table. If an account already exists in MaxAuth by `uniqueId`, `premiumId`, or `lastNickname`, the existing MaxAuth profile wins and the JPremium row is skipped.
-
-After a successful migration, MaxAuth:
-
-- removes `migrateAfterRestart`,
-- writes `finalReport`,
-- renames the old `user_profiles` table to `user_profiles_old`.
-
-If `user_profiles_old` already exists, MaxAuth uses a timestamped table name so older backups are not overwritten.
-
-Migration uses the same database configuration as MaxAuth. The JPremium table must therefore be in the same database as the target MaxAuth table.
+Before a production conversion, read [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery). It contains the staging, validation, rollback, pending-claim, access-token rotation, and backend UUID repair procedures.
 
 ## Backend Security
 
@@ -885,6 +907,18 @@ Recommended setup:
 If the MaxAuth proxy part fails to start correctly, the plugin shuts down the proxy. This protects the network from players entering with wrong UUIDs or unprotected auth state.
 
 ## Troubleshooting
+
+### BungeeCord Stops During Startup
+
+Check `online_mode: false` and `ip_forward: true` in Bungee `config.yml`. If startup reports an unsupported handshake or UUID structure, use the tested official BungeeCord build instead of continuing with unprotected UUID forwarding. A storage or access-token error is also fail-closed and must be fixed before reopening the proxy.
+
+### BungeeCord Login Event Is Slow
+
+MaxAuth performs database, Mojang, password-hash, e-mail, and admin-command work asynchronously. Other plugins can still make Bungee print a slow `PreLoginEvent`, `LoginEvent`, or `PostLoginEvent` warning; inspect the complete plugin list before attributing it to MaxAuth.
+
+### Floodgate on BungeeCord
+
+Install Floodgate on the Bungee proxy, enable Floodgate support in MaxAuth, and keep Floodgate loaded before players connect. MaxAuth runs its pre-login proof after Floodgate has supplied the correct username and UUID. Missing or inconsistent Floodgate API data is rejected; nickname prefixes and UUID shapes are never accepted as proof.
 
 ### Player Does Not See Success Message After Login/Register
 
@@ -935,12 +969,14 @@ afterLoginRedirect: true
 verifyCaptchaCode: false
 confirmPassword: true
 registerPremiumUsers: true
+premiumNamePolicy: REQUIRE_ONLINE_PROOF
 ```
 
 Backend:
 
 ```yml
 accessToken: 'same-token-as-proxy'
+previousAccessToken: '' # temporary old token only during a coordinated rotation
 accessTokenDisabled: false
 restrictedMovement: true
 restrictedInteractions: true
@@ -949,11 +985,6 @@ setPlayerTime: day
 setPlayerWeather: clear
 ```
 
-Messages:
-
-```yml
-prefix: '{#55ff55}M{#55ff8e}a{#55ffc6}x{#55ffff}A{#71e3e3}u{#8ec6c6}t{#aaaaaa}h '
-```
 
 ## Author
 
