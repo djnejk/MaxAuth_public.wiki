@@ -1,11 +1,15 @@
 # MaxAuth Wiki
 
-MaxAuth je autentizační plugin pro Minecraft networky běžící na proxy. Chrání cracked účty heslem, podporuje premium hráče, řeší UUID, sessions, dvoufázové ověření, captcha mapu a ochranu backend serverů.
+MaxAuth je proxy-first autentizační a identity plugin pro Minecraft networky. Chrání cracked účty heslem, ověřuje premium Java hráče pomocí aktuálního spojení, rozeznává Bedrock hráče pomocí Floodgate API proof, přiděluje stabilní backend UUID a nepustí neautentizovaného hráče na chráněný server.
+
+MaxAuth je moderní nástupce JPremium. Verze 1.0 nahrazuje starý autentizační model MaxAuth BETA explicitními typy účtů, identity proof vázaným na konkrétní připojení, podepsaným stavem mezi proxy a backendem a samostatným migračním nástrojem.
+
+**Veřejné odkazy:** [Stažení na SpigotMC](https://www.spigotmc.org/resources/135024/) · [Authentication Flow](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Flow) · [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) · [Migrace dat](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat) · [Issues](https://github.com/djnejk/MaxAuth_public/issues)
 
 Plugin se skládá ze dvou částí:
 
 - **Proxy plugin** pro Velocity nebo BungeeCord.
-- **Backend plugin** pro Paper/Spigot servery za proxy.
+- **Backend plugin** pro Paper, Purpur, Spigot nebo Folia servery za proxy.
 
 Proxy část je hlavní. Rozhoduje, jestli je hráč premium, cracked nebo Bedrock, jaké má UUID, jestli je přihlášený, kam se má přesměrovat a jaký profil se uloží do databáze.
 
@@ -26,8 +30,9 @@ Backend část chrání hráče během autorizace. Umí blokovat pohyb, interakc
 - [Captcha](#captcha)
 - [Limbo a main servery](#limbo-a-main-servery)
 - [Messages](#messages)
+- [Runtime knihovny](#runtime-knihovny)
 - [Databáze](#databáze)
-- [Migrace z JPremium](#migrace-z-jpremium)
+- [Migrace dat](#migrace-dat)
 - [Bezpečnost backendu](#bezpečnost-backendu)
 - [Časté problémy](#časté-problémy)
 
@@ -41,7 +46,9 @@ Proxy:
 Backend:
 
 - Paper
+- Purpur
 - Spigot
+- Folia
 
 Databáze:
 
@@ -57,7 +64,7 @@ Java:
 Volitelné backend pluginy:
 
 - ProtocolLib
-- BungeeGuard
+- BungeeGuard 1.4.0 nebo novější (starší vydání mají známé bezpečnostní chyby)
 - PlaceholderAPI
 
 ## Základní princip
@@ -68,7 +75,7 @@ Hráč se připojí na proxy. Proxy zjistí typ účtu, načte nebo vytvoří pr
 
 Nepřihlášený cracked hráč je poslaný na limbo server. Tam backend plugin drží hráče pod kontrolou, dokud se nepřihlásí nebo nezaregistruje. Po úspěšné autorizaci proxy pošle backendu nový stav hráče a podle konfigurace ho přesměruje na main server.
 
-Premium hráči se ověřují přes Mojang resolver a můžou být přihlášeni automaticky. Bedrock hráči jsou řešeni přes Floodgate/Geyser podporu, pokud je zapnutá.
+U nového nickname Mojang resolver pouze určí, jakou ověřovací cestu má MaxAuth použít; samotný lookup hráče nikdy neautentizuje. Premium přístup vznikne až po odpovídajícím online-mode proof z aktuálního připojení. Bedrock přístup stejně tak vyžaduje connection-specific Floodgate API proof. UUID oznámené klientem, jeho tvar ani prefix nickname nejsou nikdy důkazem identity.
 
 ## Instalace
 
@@ -87,6 +94,21 @@ bungee/plugins/
 ```
 
 Po prvním spuštění se vygeneruje proxy konfigurace. Pokud plugin zjistí, že je potřeba konfiguraci nastavit, vypíše výraznou zprávu do konzole a proxy vypne, aby se hráči nedostali na server bez ochrany.
+
+### Nastavení BungeeCord
+
+V BungeeCord `config.yml` musí být:
+
+```yml
+online_mode: false
+ip_forward: true
+```
+
+MaxAuth vybírá online nebo offline režim zvlášť pro každé spojení. Proto odmítne start, když je Bungee globálně online nebo je vypnuté předávání UUID. Každý backend musí používat `online-mode=false`, mít zapnutý Bungee forwarding a přijímat spojení pouze z proxy. Otestovaný základ je oficiální BungeeCord 1.21 build 2104. Waterfall zatím není release-validovaný.
+
+Bez BungeeGuardu nastav stejný MaxAuth `accessToken` na Bungee i na všech backendech. MaxAuth vloží token do backend handshake předtím, než Bungee přidá IP adresu, stabilní UUID a vlastnosti profilu. Pokud je BungeeGuard 1.4.0 nebo novější na proxy i backendu, ochranu handshake přebírá BungeeGuard a MaxAuth dál používá svůj samostatně podepsaný state channel. Starší vydání BungeeGuardu mají známé bezpečnostní chyby. Aktivní režim se vypíše při startu.
+
+`log_commands: true` je podporované. MaxAuth ve vlastním command log filtru odstraní argumenty hráčských autentizačních příkazů i citlivých `/maxauth`/`/mauth` subcommandů. Zahrnuté jsou i vlastní login aliasy a filtr se aktualizuje po `/maxauth reload`.
 
 ### Backend
 
@@ -124,6 +146,13 @@ Podporované hodnoty:
 - `MYSQL`
 - `MARIADB`
 - `POSTGRESQL`
+
+Nastavení databázových tabulek:
+
+```yml
+storageTablePrefix: 'maxauth_'
+storageTableName: '' # pouze legacy detektor; nech prázdné
+```
 
 MySQL/MariaDB/PostgreSQL nastavení:
 
@@ -164,14 +193,19 @@ Redirecty po autorizaci:
 ```yml
 afterRegisterRedirect: true
 afterLoginRedirect: true
+lastServerRedirection: false
+allowPlayerLastServerRedirection: false
 ```
 
 Když je redirect zapnutý, success title/chat po loginu nebo registraci se zobrazí až po připojení hráče na main server. Když je vypnutý, zpráva se zobrazí hned na aktuálním serveru.
+`lastServerRedirection` je globální přepínač a posílá všechny autentizované hráče na jejich dostupný poslední server.
+Když je globální přepínač vypnutý, `allowPlayerLastServerRedirection` dovolí jednotlivým autentizovaným hráčům zapnout vlastní volbu přes `/maxauth lastserver`.
 
 Registrace premium hráčů:
 
 ```yml
 registerPremiumUsers: true
+premiumNamePolicy: REQUIRE_ONLINE_PROOF
 ```
 
 Captcha:
@@ -294,10 +328,13 @@ Access token:
 
 ```yml
 accessToken: 'stejny-token-jako-na-proxy'
+previousAccessToken: '' # dočasný starý token pouze během řízené rotace
 accessTokenDisabled: false
 ```
 
 `accessTokenDisabled` zapínej jen tehdy, když je backend chráněný jinak, například firewallem, BungeeGuardem nebo Velocity modern forwardingem.
+
+Na BungeeCord bez BungeeGuardu MaxAuth vloží tento token do backendového handshake ještě předtím, než Bungee připojí předávanou adresu, UUID a vlastnosti profilu. Pokud přepis handshake není dostupný, login se bezpečně odmítne místo povolení nechráněného backendového spojení.
 
 Trusted proxy IPs:
 
@@ -409,6 +446,14 @@ Tvar `/register` závisí na:
 
 Varianta s opakováním hesla závisí na `confirmPassword`.
 
+### Volba posledního serveru
+
+```text
+/maxauth lastserver
+```
+
+Příkaz autentizovanému hráči přepne a trvale uloží jeho vlastní volbu přesměrování na poslední server. Je dostupný pouze při zapnutém `allowPlayerLastServerRedirection`. Globální `lastServerRedirection` má nadále přednost a při zapnutí přesměrovává všechny autentizované hráče bez ohledu na jejich osobní volbu.
+
 ### Účet
 
 ```text
@@ -491,11 +536,20 @@ Základ:
 /maxauth reload
 /maxauth configcheck
 /maxauth checkflow
+/maxauth authaudit
+/maxauth pending <list|clear <účet>>
+/maxauth repairuuid <účet> <uuid|generate> [confirm]
+/maxauth allowcrackedname <nickname>
+/maxauth removecrackedname <nickname>
 /maxauth testmail <email>
 /maxauth spawnset
 ```
 
 `/maxauth testmail <email>` pošle diagnostický recovery e-mail s nickem vykonavatele příkazu a recovery kódem `123456`. Do chatu vypíše SMTP host, port, režim šifrování, dobu odeslání a stav úspěchu nebo chyby.
+
+`authaudit` znovu spustí fail-closed kontrolu integrity aktuálního databázového schématu. `pending` vypíše nebo odstraní stale Mojang claim. `repairuuid` vyžaduje offline účet, ukáže preview, kontroluje kolize/protected účty a stabilní backend UUID změní pouze s explicitním argumentem `confirm`. Převod účtů z MaxAuth BETA a JPremium probíhá mimo plugin pomocí nástroje **MaxAuth Migration Tool**; postup je na stránce [Migrace dat](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat). Externí permissions a playerdata je nutné převést samostatně podle [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery).
+
+`allowcrackedname` je explicitní jednorázová výjimka pro cracked hráče, který používá nickname vlastněný oficiálním Minecraft účtem. MaxAuth před uložením ověří Mojang nickname i kolize identit. Při následujícím prvním připojení vytvoří běžný `CRACKED` účet, po jeho uložení výjimku spotřebuje a hráč se stále musí registrovat nebo přihlásit. Příkaz nikdy nevytvoří ani neověří premium identitu. `removecrackedname` odstraní dosud nepoužitou výjimku.
 
 Správa profilů:
 
@@ -579,10 +633,10 @@ Permission je defaultně pro OP.
 
 ### Premium hráč
 
-1. Proxy ověří nickname přes Mojang.
-2. Hráč dostane online UUID.
-3. Podle konfigurace se profil automaticky vytvoří.
-4. Hráč je přihlášen bez hesla.
+1. Mojang lookup pouze zjistí očekávanou identitu; sám klienta neautentizuje.
+2. Proxy vyžaduje online-mode důkaz pro aktuální spojení a porovná ověřené UUID.
+3. Profil se podle konfigurace automaticky vytvoří až po úspěšném důkazu.
+4. Chybějící nebo neúspěšný důkaz se zamítne a nikdy nedá premium přístup.
 
 ### Bedrock hráč
 
@@ -591,10 +645,9 @@ Bedrock chování závisí na:
 ```yml
 floodgateSupport:
   enabled: true
-  useApiVerification: true
 ```
 
-Při zapnuté podpoře plugin upravuje UUID a chování pro Floodgate/Geyser hráče.
+Při zapnuté podpoře MaxAuth vyžaduje členství ověřené Floodgate API a před dokončením loginu identitu znovu zkontroluje. Tvar UUID se nikdy nepoužívá jako fallback. Bedrock identita propojená se stejným Mojang UUID bezpečně sdílí jeden účet typu `LINKED`.
 
 ## Dvoufázové ověření
 
@@ -670,7 +723,9 @@ Lze nastavit více serverů:
 mainServerNames: [lobby, survival, skyblock]
 ```
 
-Více serverů slouží jako fallback. Pokud první server není dostupný, plugin může použít další dostupný server z listu.
+Více serverů slouží jako fallback. MaxAuth zkusí každý registrovaný fallback nejvýše jednou v rámci jednoho řetězce připojení. Pokud není dostupný žádný cíl, hráče odpojí konfigurovatelnou zprávou `serverUnavailable` místo nekonečné redirect smyčky.
+
+Na BungeeCord smí nepřihlášený hráč použít automatický lobby fallback pouze tehdy, když cílí na jiný nakonfigurovaný limbo server. Fallback na main server se odmítne. Obsloužené jsou počáteční (`CONNECTING`) i herní (`CONNECTED`) backend kicky; pokud nezbývá bezpečný cíl, hráč dostane `serverUnavailable`.
 
 ## Messages
 
@@ -764,6 +819,14 @@ Platí pro:
 
 Když v nové verzi přibude nová položka, plugin ji přidá nahoru do souboru i s komentářem z defaultní konfigurace.
 
+## Runtime knihovny
+
+MaxAuth je distribuovaný jako malý JAR. BungeeCord řeší společné proxy knihovny z Maven souřadnic ve svém plugin descriptoru, zatímco Velocity ukládá společnou runtime sadu do MaxAuth library cache. Obě proxy načítají pouze JDBC driver vybraný pomocí `storageType`.
+
+Stahování řízené přímo MaxAuth používá HTTPS, pevně zadané SHA-256 kontrolní součty, dočasné `.part` soubory a atomické nahrazení, pokud ho systém podporuje. MaxAuth-managed soubory v cache se při startu znovu ověřují. Změna `storageType` vyžaduje úplný restart proxy; nový driver se potom ověří nebo stáhne. Pokud povinnou knihovnu nelze stáhnout, ověřit nebo načíst, start proxy se bezpečně odmítne.
+
+Konzole zobrazuje barevný report `[MaxAuth Libraries]` se stavy `CACHED`, `DOWNLOAD`, `VERIFIED` a `LOADED`. První nakonfigurovaný start potřebuje odchozí HTTPS. Podrobnosti, offline přípravu a troubleshooting popisuje stránka [Runtime Libraries](https://github.com/djnejk/MaxAuth_public/wiki/Runtime-Libraries).
+
 ## Databáze
 
 SQLite je nejjednodušší varianta pro test nebo malý server.
@@ -782,7 +845,7 @@ storageHost: '127.0.0.1'
 storagePort: 3306
 storageDatabase: 'maxauth'
 storageUser: 'maxauth'
-storagePassword: 'password'
+storagePassword: '<database-password>'
 ```
 
 U hostingů s nízkým limitem connectionů nastav menší pool:
@@ -792,50 +855,19 @@ connectionPoolSize: 3
 connectionPoolIdle: 1
 ```
 
-## Migrace z JPremium
+## Migrace dat
 
-MaxAuth umí migrovat data z původní JPremium SQL tabulky `user_profiles`.
+MaxAuth 1.0.0 neobsahuje interní importér pro MaxAuth BETA ani jPremium. Použij samostatný **MaxAuth Migration Tool** podle stránky [Migrace dat](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat), se zavřenou sítí a nejdříve proti obnovené záloze ve stagingu.
 
-Při startu proxy se provede kontrola aktuální databáze. Pokud existuje tabulka `user_profiles` a cílová MaxAuth tabulka je jiná, například `maxauth_users`, plugin vytvoří nebo aktualizuje:
+Nástroj rozpozná standardní jPremium tabulku `user_profiles` a tabulku MaxAuth BETA, běžně `maxauth_users`. Podporuje SQLite, MySQL, MariaDB a PostgreSQL jako zdroj i cíl a umí také exportovat samostatný SQL skript. Preview ukáže migrované a přeskočené řádky, opravená neplatná UUID, kolize a staré premium identity čekající na nové ověření.
 
-```text
-plugins/maxauth/migrate_DB.yml
-```
+Plugin svou datovou složku nepřesouvá ani nepřejmenovává. Stávající konfigurace zůstane na místě a chybějící nové volby se do ní běžně doplní. Aktivní tabulky určuje `storageTablePrefix`; výchozí `maxauth_` vytvoří `maxauth_accounts`, `maxauth_identities` a `maxauth_metadata`.
 
-V souboru je pre-report s počty:
+Zastaralé `storageTableName` slouží pouze k rozpoznání starého configu a po migraci musí zůstat prázdné. Jakákoli neprázdná hodnota zablokuje start a vypne proxy ještě před otevřením databázového spojení a inicializací nového autentizačního schématu. Konzole odkáže na [Migrace dat](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat) a u již převedených dat vyzve k nastavení `storageTableName: ''`. Prázdná hodnota legacy detekci úplně vypne; MaxAuth nehledá staré tabulky a staré řádky nečte, neimportuje ani neupravuje.
 
-- `legacyAccounts` - počet řádků ve staré JPremium tabulce.
-- `existingMaxAuthAccounts` - počet účtů v cílové MaxAuth tabulce.
-- `accountsToMigrate` - počet řádků, které půjde převést.
-- `collisionRowsToSkip` - počet řádků, které budou přeskočené kvůli kolizi.
-- `collisionsByUniqueId` - kolize podle UUID.
-- `collisionsByPremiumId` - kolize podle premium UUID.
-- `collisionsByNickname` - kolize podle posledního nickname.
-- `missingRequiredColumns` - chybějící sloupce, pokud stará tabulka není kompatibilní.
+Účet označený externím nástrojem jako `MIGRATED` se při přihlášení i autorizaci chová přesně jako `CRACKED` a sám nikdy neudělí premium ani Bedrock přístup. Při prvním cracked připojení se uloží `CRACKED`; úspěšný provider proof uloží odpovídající ověřený typ. Zdrojová data i úplnou zálohu zachovej až do úspěšného staging ověření.
 
-Migrace je ručně potvrzovaná. Vygenerovaný soubor nejdřív obsahuje:
-
-```yml
-migrateAfterRestart: false
-```
-
-Po kontrole reportu nastav:
-
-```yml
-migrateAfterRestart: true
-```
-
-Potom restartuj proxy. MaxAuth převede data do aktuální tabulky. Pokud už účet existuje v MaxAuth podle `uniqueId`, `premiumId` nebo `lastNickname`, vyhraje existující MaxAuth profil a JPremium řádek se přeskočí.
-
-Po úspěchu MaxAuth:
-
-- odstraní `migrateAfterRestart`,
-- zapíše `finalReport`,
-- přejmenuje starou tabulku `user_profiles` na `user_profiles_old`.
-
-Pokud `user_profiles_old` už existuje, použije se název s časovou značkou, aby se nepřepsala starší záloha.
-
-Migrace používá stejnou databázovou konfiguraci jako MaxAuth. JPremium tabulka tedy musí být ve stejné databázi, ve které je cílová MaxAuth tabulka.
+Před produkčním převodem si přečti [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery). Obsahuje staging, validaci, rollback, pending claims, rotaci access tokenu a postup opravy backend UUID.
 
 ## Bezpečnost backendu
 
@@ -852,6 +884,18 @@ Doporučené nastavení:
 Když proxy část MaxAuth nenaběhne správně, plugin má proxy vypnout. To chrání network před tím, aby hráči vešli na server bez správného UUID a auth stavu.
 
 ## Časté problémy
+
+### BungeeCord se při startu vypne
+
+Zkontroluj `online_mode: false` a `ip_forward: true` v Bungee `config.yml`. Pokud start hlásí nepodporovanou handshake nebo UUID strukturu, použij otestovaný oficiální BungeeCord build a nepokračuj s nechráněným forwardingem. Chyba storage nebo access tokenu je také fail-closed a musí se opravit před znovuotevřením proxy.
+
+### BungeeCord hlásí pomalý login event
+
+MaxAuth provádí databázové, Mojang, password-hash, e-mailové a admin operace asynchronně. Jiný plugin ale stále může vyvolat varování o pomalém `PreLoginEvent`, `LoginEvent` nebo `PostLoginEvent`; proto je potřeba projít celý seznam listenerů.
+
+### Floodgate na BungeeCord
+
+Nainstaluj Floodgate na Bungee proxy, zapni jeho podporu v MaxAuth a nech Floodgate načíst před připojením hráčů. MaxAuth provede pre-login proof až po tom, co Floodgate dodá správné jméno a UUID. Chybějící nebo nekonzistentní data z Floodgate API odmítne; prefix nicku ani tvar UUID nikdy nejsou důkaz identity.
 
 ### Hráč nevidí success zprávu po loginu/registeru
 
@@ -903,12 +947,14 @@ afterLoginRedirect: true
 verifyCaptchaCode: false
 confirmPassword: true
 registerPremiumUsers: true
+premiumNamePolicy: REQUIRE_ONLINE_PROOF
 ```
 
 Backend:
 
 ```yml
 accessToken: 'stejny-token-jako-na-proxy'
+previousAccessToken: '' # dočasný starý token pouze během řízené rotace
 accessTokenDisabled: false
 restrictedMovement: true
 restrictedInteractions: true
@@ -917,11 +963,6 @@ setPlayerTime: day
 setPlayerWeather: clear
 ```
 
-Messages:
-
-```yml
-prefix: '{#55ff55}M{#55ff8e}a{#55ffc6}x{#55ffff}A{#71e3e3}u{#8ec6c6}t{#aaaaaa}h '
-```
 
 ## Autor
 
