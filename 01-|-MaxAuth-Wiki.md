@@ -4,7 +4,7 @@ MaxAuth is a proxy-first authentication and identity plugin for Minecraft networ
 
 MaxAuth is designed as a modern successor to JPremium. Version 1.0 replaces the earlier MaxAuth BETA authentication model with explicit account types, connection-bound identity proof, signed proxy/backend state, and a separate migration tool.
 
-**Public links:** [Download on SpigotMC](https://www.spigotmc.org/resources/135024/) · [Authentication Flow](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Flow) · [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) · [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration) · [Issues](https://github.com/djnejk/MaxAuth_public/issues)
+**Public links:** [Download on SpigotMC](https://www.spigotmc.org/resources/135024/) · [Authentication Flow](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Flow) · [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) · [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration) · [Issues](https://github.com/djnejk/MaxAuth_public/issues)
 
 MaxAuth has two parts:
 
@@ -565,7 +565,7 @@ Basic commands:
 
 `/maxauth testmail <email>` sends a diagnostic recovery email using the executor's current nickname placeholder and recovery code `123456`. It reports the SMTP host, port, encryption mode, elapsed send time, and success or failure status in chat.
 
-`authaudit` reruns the fail-closed current-schema storage integrity audit. `pending` lists or clears stale Mojang claims. `repairuuid` requires an offline account, displays a preview, checks collisions/protected accounts, and changes the stable backend UUID only with the explicit `confirm` argument. Legacy MaxAuth BETA/JPremium account conversion is performed outside the plugin with the **MaxAuth Migration Tool**; follow [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration). External permissions and playerdata must be migrated separately; follow [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery).
+`authaudit` reruns the fail-closed current-schema storage integrity audit. `pending` lists or clears stale Mojang claims. `repairuuid` requires an offline account, displays a preview, checks collisions/protected accounts, and changes the stable backend UUID only with the explicit `confirm` argument. Legacy MaxAuth BETA/JPremium account conversion is performed outside the plugin with the **MaxAuth Migration Tool**; follow [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration). External permissions and playerdata must be migrated separately; follow [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery).
 
 `allowcrackedname` is an explicit, one-time exception for a cracked player using a nickname owned by an official Minecraft account. MaxAuth verifies the Mojang name and collision state before storing the authorization. The next first join creates a normal `CRACKED` account, consumes the authorization after saving it, and still requires registration/login. It never creates or authenticates a premium identity. `removecrackedname` removes an unused authorization.
 
@@ -880,13 +880,13 @@ connectionPoolIdle: 1
 
 ## Data Migration
 
-MaxAuth 1.0.0 does not contain an in-plugin importer for MaxAuth BETA or jPremium. Use the separate **MaxAuth Migration Tool** by following [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration) while the network is closed, first against a restored backup in staging.
+MaxAuth 1.0.0 does not contain an in-plugin importer for MaxAuth BETA or jPremium. Use the separate **MaxAuth Migration Tool** by following [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration) while the network is closed, first against a restored backup in staging.
 
 The tool recognizes the standard jPremium `user_profiles` table and the MaxAuth BETA table, normally `maxauth_users`. It supports SQLite, MySQL, MariaDB, and PostgreSQL sources and destinations, and it can export a standalone SQL script. Its preview reports migrated and skipped rows, repaired invalid UUIDs, collisions, and legacy premium identities that need fresh verification.
 
 The plugin directory is not moved or renamed. Existing configuration files remain in place and newly introduced settings are added automatically. Active storage uses `storageTablePrefix`; the default `maxauth_` creates `maxauth_accounts`, `maxauth_identities`, and `maxauth_metadata`.
 
-The deprecated `storageTableName` setting is retained only to detect an old configuration and must be empty after migration. Any non-empty value blocks startup and stops the proxy before the database connection or new authentication schema is initialized. The console links to [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/Data-Migration) and tells already-migrated installations to set `storageTableName: ''`. An empty value disables legacy detection completely; MaxAuth does not search for legacy tables and never reads, imports, or modifies legacy account rows.
+The deprecated `storageTableName` setting is retained only to detect an old configuration and must be empty after migration. Any non-empty value blocks startup and stops the proxy before the database connection or new authentication schema is initialized. The console links to [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration) and tells already-migrated installations to set `storageTableName: ''`. An empty value disables legacy detection completely; MaxAuth does not search for legacy tables and never reads, imports, or modifies legacy account rows.
 
 Accounts marked `MIGRATED` by the external tool are treated exactly as `CRACKED` for login and authorization and never grant premium or Bedrock access by themselves. The first cracked connection persists `CRACKED`; a successful provider proof persists the verified account type. Always preserve the source and a complete database backup until staging validation succeeds.
 
