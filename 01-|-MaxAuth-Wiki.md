@@ -9,7 +9,7 @@ MaxAuth is designed as a modern successor to JPremium. Version 1.0 replaces the 
 MaxAuth has two parts:
 
 - **Proxy plugin** for Velocity or BungeeCord.
-- **Backend plugin** for Paper, Purpur, Spigot, or Folia servers behind the proxy.
+- **Backend plugin** for Paper, Purpur, or Spigot servers behind the proxy.
 
 The proxy plugin is the main authority. It decides whether a player is premium, cracked, or Bedrock, which UUID they should use, whether they are authenticated, where they should be redirected, and which profile is stored in the database.
 
@@ -50,7 +50,8 @@ Backend:
 - Paper
 - Purpur
 - Spigot
-- Folia
+
+Folia is not currently release-validated for these backend restrictions.
 
 Databases:
 
@@ -386,25 +387,42 @@ An empty list means the backend only checks the MaxAuth token. Exact IPs and CID
 Captcha map:
 
 ```yml
-captchaMapSlot: 1
+captchaMapSlot: 5
 captchaMessage: 'Your captcha is %captcha_code%'
 ```
 
 `captchaMapSlot` is slot 1-9.
 
+The default is slot `5`. The default `restrictHeadRotation: true` locks both position and view; set it to `false` to allow smooth looking around while movement remains restricted.
+
+While registration requires a captcha, this slot is selected and locked to keep the map in the main hand. Switching slots, swapping hands, dropping the map, and inventory transfers are blocked until the captcha is no longer required, even with `restrictedInteractions: false`.
+
 Unauthenticated-player protection:
 
 ```yml
 restrictedMovement: true
+restrictHeadRotation: true
 restrictedInteractions: true
+hideOtherPlayersFromAuthenticatingPlayers: true
+hideAuthenticatingPlayersFromOtherPlayers: true
+hideOtherPlayersFromAuthenticatingPlayersTabList: true
+hideAuthenticatingPlayersFromOtherPlayersTabList: true
+suppressJoinLeaveMessages: true
 blindnessEffect: true
 ```
 
-Player time and weather during authorization:
+The movement lock continuously holds an unauthorized player at the configured authentication spawn, or at their backend join position when no spawn is configured. Entity and TAB visibility can be controlled independently in both directions: what authenticating players can see and how other players see them. Standard backend join and leave messages can be suppressed for every player.
+
+Players are always protected from damage and hunger loss until authentication succeeds, including during registration and while waiting for the proxy state. This protection has no configuration switch and remains active with interaction restrictions or inventory hiding disabled. Normal damage and hunger mechanics resume after authentication.
+
+Player time, weather, game mode, and health during authorization:
 
 ```yml
 setPlayerTime: day
 setPlayerWeather: clear
+setPlayerGamemode: adventure
+setAuthHeartLevel: 1
+hidePlayerInventory: true
 ```
 
 Supported time examples:
@@ -422,11 +440,18 @@ Supported weather values:
 - `rain`
 - `thunder`
 
+Game mode values are `adventure` (default), `survival`, `creative`, and `spectator`, case-insensitive. The original game mode is restored after authentication, on disconnect, and on plugin shutdown.
+
+`setAuthHeartLevel: 1` temporarily sets **maximum health and the displayed heart bar** to one full heart during login and registration, rather than one filled heart in a ten-heart bar. Supported values are `0.5–512` hearts (1–1024 health points); positive values outside that range are clamped, and a lower server-side attribute limit still applies. Original maximum health, current health, modifiers, HUD scaling, and absorption are restored after authentication, on disconnect, and on plugin shutdown. Healing is paused while temporary health is active. Set `0` to leave health unchanged; damage and hunger protection remain enabled.
+
+`hidePlayerInventory: true` temporarily empties the inventory, armor slots, offhand, and cursor during authentication. A required captcha map remains available. The original items and selected hotbar slot are restored after authentication, on disconnect, or on plugin shutdown. Recovery journals also protect the original inventory across a server crash; do not delete `inventory-backups` while inventories are hidden or awaiting recovery. Set this option to `false` to keep the inventory visible.
+
 Empty values disable the feature:
 
 ```yml
 setPlayerTime: ''
 setPlayerWeather: ''
+setPlayerGamemode: ''
 ```
 
 Spawn location:
@@ -434,6 +459,8 @@ Spawn location:
 ```yml
 spawnLocation: ''
 ```
+
+When configured, every player is teleported there after joining that backend, whether they are registering, logging in, or already authenticated. When left empty, unauthenticated players are held at the position where they joined until authentication completes.
 
 Set it in game with:
 
@@ -711,7 +738,7 @@ verifyCaptchaCode: true
 The backend config controls the map slot:
 
 ```yml
-captchaMapSlot: 1
+captchaMapSlot: 5
 ```
 
 When captcha is enabled, a new unregistered player receives a captcha map and must use the correct register command based on the config, for example:
@@ -880,7 +907,7 @@ connectionPoolIdle: 1
 
 ## Data Migration
 
-MaxAuth 1.0.0 does not contain an in-plugin importer for MaxAuth BETA or jPremium. Use the separate **MaxAuth Migration Tool** by following [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration) while the network is closed, first against a restored backup in staging.
+Current MaxAuth releases do not contain an in-plugin importer for MaxAuth BETA or jPremium. Use the separate **MaxAuth Migration Tool** by following [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration) while the network is closed, first against a restored backup in staging.
 
 The tool recognizes the standard jPremium `user_profiles` table and the MaxAuth BETA table, normally `maxauth_users`. It supports SQLite, MySQL, MariaDB, and PostgreSQL sources and destinations, and it can export a standalone SQL script. Its preview reports migrated and skipped rows, repaired invalid UUIDs, collisions, and legacy premium identities that need fresh verification.
 
@@ -979,10 +1006,19 @@ accessToken: 'same-token-as-proxy'
 previousAccessToken: '' # temporary old token only during a coordinated rotation
 accessTokenDisabled: false
 restrictedMovement: true
+restrictHeadRotation: true
 restrictedInteractions: true
+hideOtherPlayersFromAuthenticatingPlayers: true
+hideAuthenticatingPlayersFromOtherPlayers: true
+hideOtherPlayersFromAuthenticatingPlayersTabList: true
+hideAuthenticatingPlayersFromOtherPlayersTabList: true
+suppressJoinLeaveMessages: true
 blindnessEffect: true
 setPlayerTime: day
 setPlayerWeather: clear
+setPlayerGamemode: adventure
+setAuthHeartLevel: 1
+hidePlayerInventory: true
 ```
 
 
