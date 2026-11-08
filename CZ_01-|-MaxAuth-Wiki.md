@@ -9,7 +9,7 @@ MaxAuth je moderní nástupce JPremium. Verze 1.0 nahrazuje starý autentizačn�
 Plugin se skládá ze dvou částí:
 
 - **Proxy plugin** pro Velocity nebo BungeeCord.
-- **Backend plugin** pro Paper, Purpur, Spigot nebo Folia servery za proxy.
+- **Backend plugin** pro Paper, Purpur nebo Spigot servery za proxy.
 
 Proxy část je hlavní. Rozhoduje, jestli je hráč premium, cracked nebo Bedrock, jaké má UUID, jestli je přihlášený, kam se má přesměrovat a jaký profil se uloží do databáze.
 
@@ -48,7 +48,8 @@ Backend:
 - Paper
 - Purpur
 - Spigot
-- Folia
+
+Folia zatím není pro tato backendová omezení ověřena pro vydání.
 
 Databáze:
 
@@ -347,25 +348,42 @@ Prázdný list znamená, že backend kontroluje jen MaxAuth token. Podporuje př
 Captcha mapa:
 
 ```yml
-captchaMapSlot: 1
+captchaMapSlot: 5
 captchaMessage: 'Your captcha is %captcha_code%'
 ```
 
 `captchaMapSlot` je slot 1-9.
 
+Výchozí slot je `5`. Výchozí `restrictHeadRotation: true` zamyká pozici i pohled; hodnota `false` umožní plynulé rozhlížení při zachování omezení pohybu.
+
+Dokud je při registraci vyžadována captcha, tento slot se automaticky vybere a zamkne, aby mapa zůstala v hlavní ruce. Přepínání slotů, přehození do druhé ruky, zahazování a přesouvání v inventáři jsou blokovány. Zámek se uvolní po úspěšné registraci nebo jakmile captcha přestane být vyžadována. Platí to i při `restrictedInteractions: false`.
+
 Ochrana nepřihlášených hráčů:
 
 ```yml
 restrictedMovement: true
+restrictHeadRotation: true
 restrictedInteractions: true
+hideOtherPlayersFromAuthenticatingPlayers: true
+hideAuthenticatingPlayersFromOtherPlayers: true
+hideOtherPlayersFromAuthenticatingPlayersTabList: true
+hideAuthenticatingPlayersFromOtherPlayersTabList: true
+suppressJoinLeaveMessages: true
 blindnessEffect: true
 ```
 
-Čas a počasí během autorizace:
+Zámek pohybu nepřihlášeného hráče průběžně drží na nastaveném autentizačním spawnu, nebo na místě připojení k backendu, pokud spawn nastavený není. Viditelnost entit a TABu lze nezávisle nastavit v obou směrech: co vidí autentizující se hráč a jak jej vidí ostatní. Standardní backendové zprávy o připojení a odpojení lze potlačit pro všechny hráče.
+
+Až do úspěšné autentizace je hráč vždy chráněný před zraněním a poklesem hladu, včetně registrace a čekání na stav z proxy. Tato ochrana nemá přepínač v configu a platí i při vypnutém omezení interakcí nebo skrývání inventáře. Po autentizaci se zranění a hlad opět chovají normálně.
+
+Čas, počasí, herní režim a zdraví během autorizace:
 
 ```yml
 setPlayerTime: day
 setPlayerWeather: clear
+setPlayerGamemode: adventure
+setAuthHeartLevel: 1
+hidePlayerInventory: true
 ```
 
 Podporované příklady času:
@@ -383,11 +401,18 @@ Podporované počasí:
 - `rain`
 - `thunder`
 
+Herní režim podporuje `adventure` (výchozí), `survival`, `creative` a `spectator` bez ohledu na velikost písmen. Původní režim se obnoví po autentizaci, při odpojení a při vypnutí pluginu.
+
+`setAuthHeartLevel: 1` během přihlašování a registrace dočasně nastaví **maximum zdraví a zobrazený počet srdíček** na jedno plné srdíčko, nikoliv jedno naplněné srdíčko z deseti. Podporovaný rozsah je `0.5–512` srdíček (1–1024 bodů zdraví); kladné hodnoty mimo rozsah se omezí na jeho hranice a případný nižší serverový limit atributu stále platí. Původní maximum zdraví, aktuální zdraví, modifikátory, nastavení zobrazení a absorpční srdíčka se obnoví po autentizaci, při odpojení a při vypnutí pluginu. Během dočasného nastavení zdraví je léčení pozastavené. Hodnota `0` nechá zdraví beze změny; ochrana před zraněním a poklesem hladu zůstává aktivní.
+
+`hidePlayerInventory: true` během autentizace dočasně vyprázdní inventář, sloty brnění, druhou ruku i kurzor. Případná captcha mapa zůstane dostupná. Původní předměty a vybraný hotbar slot se obnoví po autentizaci, při odpojení nebo při vypnutí pluginu. Dočasné zálohy chrání inventář i při pádu serveru; nemažte složku `inventory-backups`, dokud jsou inventáře skryté nebo čekají na obnovení. Hodnota `false` ponechá inventář viditelný.
+
 Prázdná hodnota funkci vypne:
 
 ```yml
 setPlayerTime: ''
 setPlayerWeather: ''
+setPlayerGamemode: ''
 ```
 
 Spawn lokace:
@@ -395,6 +420,8 @@ Spawn lokace:
 ```yml
 spawnLocation: ''
 ```
+
+Pokud je nastavena, každý hráč je po připojení na daný backend teleportován na tuto lokaci bez ohledu na to, zda se registruje, přihlašuje, nebo už je autentizovaný. Pokud zůstane prázdná, neautentizovaný hráč je až do dokončení autentizace držen na místě, kde se připojil.
 
 Nastavení přes hru:
 
@@ -688,7 +715,7 @@ verifyCaptchaCode: true
 Backend nastavuje slot mapy:
 
 ```yml
-captchaMapSlot: 1
+captchaMapSlot: 5
 ```
 
 Pokud je captcha zapnutá, nový neregistrovaný hráč dostane captcha mapu a musí použít správný register příkaz podle configu, například:
@@ -857,7 +884,7 @@ connectionPoolIdle: 1
 
 ## Migrace dat
 
-MaxAuth 1.0.0 neobsahuje interní importér pro MaxAuth BETA ani jPremium. Použij samostatný **MaxAuth Migration Tool** podle stránky [Migrace dat](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat), se zavřenou sítí a nejdříve proti obnovené záloze ve stagingu.
+Aktuální MaxAuth neobsahuje interní importér pro MaxAuth BETA ani jPremium. Použij samostatný **MaxAuth Migration Tool** podle stránky [Migrace dat](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat), se zavřenou sítí a nejdříve proti obnovené záloze ve stagingu.
 
 Nástroj rozpozná standardní jPremium tabulku `user_profiles` a tabulku MaxAuth BETA, běžně `maxauth_users`. Podporuje SQLite, MySQL, MariaDB a PostgreSQL jako zdroj i cíl a umí také exportovat samostatný SQL skript. Preview ukáže migrované a přeskočené řádky, opravená neplatná UUID, kolize a staré premium identity čekající na nové ověření.
 
@@ -957,10 +984,19 @@ accessToken: 'stejny-token-jako-na-proxy'
 previousAccessToken: '' # dočasný starý token pouze během řízené rotace
 accessTokenDisabled: false
 restrictedMovement: true
+restrictHeadRotation: true
 restrictedInteractions: true
+hideOtherPlayersFromAuthenticatingPlayers: true
+hideAuthenticatingPlayersFromOtherPlayers: true
+hideOtherPlayersFromAuthenticatingPlayersTabList: true
+hideAuthenticatingPlayersFromOtherPlayersTabList: true
+suppressJoinLeaveMessages: true
 blindnessEffect: true
 setPlayerTime: day
 setPlayerWeather: clear
+setPlayerGamemode: adventure
+setAuthHeartLevel: 1
+hidePlayerInventory: true
 ```
 
 
