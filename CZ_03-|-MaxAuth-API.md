@@ -4,7 +4,7 @@ Veřejné MaxAuth API umožňuje dalším pluginům zjistit stav účtu a přihl
 
 **Verze SDK: `1.0.0` · Java 17 nebo novější**
 
-[Stáhnout MaxAuth API 1.0.0](https://github.com/djnejk/MaxAuth_public/tree/b601c8618289712cab41ebf05f75c16661ae5cc5/API%20SDK) · [Stáhnout MaxAuth](https://www.spigotmc.org/resources/135024/) · [English documentation](https://github.com/djnejk/MaxAuth_public/wiki/MaxAuth-API)
+[Stáhnout MaxAuth API 1.0.0](https://github.com/djnejk/MaxAuth_public/tree/b601c8618289712cab41ebf05f75c16661ae5cc5/API%20SDK) · [Stáhnout MaxAuth](https://www.spigotmc.org/resources/135024/) · [English documentation](https://github.com/djnejk/MaxAuth_public/wiki/03-%7C-MaxAuth-API)
 
 Odkaz na SDK je zatím zástupný pro následné zveřejnění. Použijte `MaxAuth-api-1.0.0.jar` z odpovídajícího vydání s podporou API. Staršímu MaxAuth samotné přidání SDK podporu API nedoplní.
 
