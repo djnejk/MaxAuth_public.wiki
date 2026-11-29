@@ -4,7 +4,7 @@ The public MaxAuth API lets other plugins inspect authentication state, observe 
 
 **SDK version: `1.0.0` · Java 17 or newer**
 
-[Download MaxAuth API 1.0.0](https://github.com/djnejk/MaxAuth_public/tree/b601c8618289712cab41ebf05f75c16661ae5cc5/API%20SDK) · [MaxAuth download](https://www.spigotmc.org/resources/135024/) · [Česká dokumentace](https://github.com/djnejk/MaxAuth_public/wiki/CZ-MaxAuth-API)
+[Download MaxAuth API 1.0.0](https://github.com/djnejk/MaxAuth_public/tree/b601c8618289712cab41ebf05f75c16661ae5cc5/API%20SDK) · [MaxAuth download](https://www.spigotmc.org/resources/135024/) · [Česká dokumentace](https://github.com/djnejk/MaxAuth_public/wiki/CZ_03-%7C-MaxAuth-API)
 
 The API download URL above is a publication placeholder. Use `MaxAuth-api-1.0.0.jar` from the corresponding API-enabled release. Older MaxAuth releases do not gain API support by installing the SDK.
 
