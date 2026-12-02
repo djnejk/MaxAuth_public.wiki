@@ -2,11 +2,24 @@
 
 The public MaxAuth API lets other plugins inspect authentication state, observe registration/login/logout, veto authentication, and perform explicitly permitted authentication operations. It supports Velocity, BungeeCord, and Bukkit backends.
 
-**SDK version: `1.0.0` · Java 17 or newer**
+**SDK version: `1.0.1` · Java 17 or newer**
 
-[Download MaxAuth API 1.0.0](https://github.com/djnejk/MaxAuth_public/tree/b601c8618289712cab41ebf05f75c16661ae5cc5/API%20SDK) · [MaxAuth download](https://www.spigotmc.org/resources/135024/) · [Česká dokumentace](https://github.com/djnejk/MaxAuth_public/wiki/CZ_03-%7C-MaxAuth-API)
+[Download MaxAuth API 1.0.1](https://github.com/djnejk/MaxAuth_public/tree/main/API%20SDK) · [MaxAuth download](https://www.spigotmc.org/resources/135024/) · [Česká dokumentace](https://github.com/djnejk/MaxAuth_public/wiki/CZ_03-%7C-MaxAuth-API)
 
-The API download URL above is a publication placeholder. Use `MaxAuth-api-1.0.0.jar` from the corresponding API-enabled release. Older MaxAuth releases do not gain API support by installing the SDK.
+Use the updated `MaxAuth-api-1.0.1.jar` supplied with MaxAuth **1.1.13 or newer** for the direct event accessors and failed-login events below. Original 1.0.0 methods and constructors remain available. Older MaxAuth releases do not gain API support by installing the SDK.
+
+## Simple event hooks
+
+Native events have direct `getPlayer()`, `getUniqueId()`, `getUsername()`, `isRegistered()`, `isLoggedIn()`, `getAccountType()` and `getAuthenticationSource()` accessors. `getSession()`/`getChange()` remain available for advanced consumers; there is no need to unwrap them for ordinary login hooks. Pre-auth events expose the same identity/state getters and the proposed authentication source, but do not require a connected player to exist yet.
+
+```java
+@com.velocitypowered.api.event.Subscribe
+public void onLogin(com.djdevs.maxauth.api.event.velocity.MaxAuthLoginEvent event) {
+    var player = event.getPlayer();
+    var uuid = event.getUniqueId();
+    boolean mojangSession = event.getAuthenticationSource() == com.djdevs.maxauth.api.AuthenticationSource.MOJANG_SESSION;
+}
+```
 
 ## Add the SDK to your plugin
 
@@ -16,7 +29,7 @@ Gradle, using the downloaded file:
 
 ```groovy
 dependencies {
-    compileOnly files('libs/MaxAuth-api-1.0.0.jar')
+    compileOnly files('libs/MaxAuth-api-1.0.1.jar')
     // Also add your platform's API as compileOnly.
 }
 ```
@@ -24,7 +37,7 @@ dependencies {
 For Maven, first install the downloaded SDK into your development machine's local repository:
 
 ```text
-mvn install:install-file -Dfile=MaxAuth-api-1.0.0.jar -DgroupId=com.djdevs.maxauth -DartifactId=maxauth-api -Dversion=1.0.0 -Dpackaging=jar
+mvn install:install-file -Dfile=MaxAuth-api-1.0.1.jar -DgroupId=com.djdevs.maxauth -DartifactId=maxauth-api -Dversion=1.0.1 -Dpackaging=jar
 ```
 
 Then declare it as `provided`; the platform API must also be `provided`:
@@ -33,7 +46,7 @@ Then declare it as `provided`; the platform API must also be `provided`:
 <dependency>
     <groupId>com.djdevs.maxauth</groupId>
     <artifactId>maxauth-api</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -95,6 +108,8 @@ api.getSession(playerUuid).ifPresent(session -> {
 
 boolean loggedInHere = api.isLoggedIn(playerUuid);
 boolean registeredHere = api.isRegistered(playerUuid);
+boolean authenticatedHere = api.isAuthenticated(playerUuid); // alias for isLoggedIn
+boolean registeredOnline = api.isRegistered("ExamplePlayer"); // node-local; not an offline database lookup
 
 api.findAccountByNickname("ExamplePlayer").thenAccept(account -> {
     account.ifPresent(found -> {
@@ -144,7 +159,7 @@ Each guard receives an immutable request. Return a stage promptly; do not block 
 
 The proxy setting `apiAuthenticationTimeoutMillis` is the total deadline, default `3000` ms, clamped to `100`–`10000` ms. Do not await API mutations from a guard: use its decision to veto. Mutations during a security check return `BUSY`.
 
-For Mojang/Floodgate, successfully verified identity metadata and automatic account creation can be committed before a later integration veto. The veto prevents live access; it does not undo genuine provider verification. `MaxAuthRegisterEvent` therefore does not guarantee a subsequent login.
+For Mojang/Floodgate, successfully verified identity metadata and automatic account creation can be committed before a later integration veto. The veto prevents live access; it does not undo genuine provider verification. The player registration notification waits for an accepted, connected player; a denied provider handshake does not produce a connected-player registration notification.
 
 ## Native platform events
 
@@ -153,12 +168,15 @@ Events are under `com.djdevs.maxauth.api.event.bukkit`, `.bungee`, or `.velocity
 | Event | Meaning |
 | --- | --- |
 | `MaxAuthPreAuthenticateEvent` | Proposed authentication; call `deny("plain text reason")` to veto |
-| `MaxAuthRegisterEvent` | Committed registration, including automatic provider registration and administrator registration |
+| `MaxAuthRegisterEvent` | Committed player registration, including automatic provider registration and administrator registration of a connected player |
 | `MaxAuthLoginEvent` | Successful current connection authentication |
 | `MaxAuthLogoutEvent` | Previously authenticated connection lost authentication, disconnected, or stopped |
+| `MaxAuthFailedLoginEvent` | Actual wrong password or second-factor rejection; `getReason()` and a unique `getFailureId()`, without credentials |
 | `MaxAuthStateChangeEvent` | State notification with a `ChangeReason` |
 
-Post events expose `getSession()` and `getChange()` and cannot be cancelled. Proxy login/logout notifications are deduplicated per connection. Provider login notifications wait until the actual proxy player is connected. Disconnect/logout events can occur without an explicit `/logout` command. `/destroysession` removes the reusable session; it does not by itself log out the already authenticated current connection.
+State/login/register/logout events retain `getSession()` and `getChange()` and cannot be cancelled. Failed login exposes `getFailure()` instead of a state transition. Proxy login/logout notifications are deduplicated per connection. Automatic provider registration and login notifications wait until the actual proxy player is connected, in registration-then-login order. Offline administrator registration has no player and does not emit a player registration event. `getPlayer()` can be null for offline state notifications or events constructed through a legacy/manual constructor; connected-player login/register/failed-login callbacks receive the native player. Logout retains the original connection's player, even if a replacement connection has the same UUID. Disconnect/logout events can occur without an explicit `/logout` command. `/destroysession` removes the reusable session; it does not by itself log out the already authenticated current connection.
+
+`MaxAuthFailedLoginEvent.getReason()` is `WRONG_PASSWORD` or `WRONG_SECOND_FACTOR`. Usage errors, already logged-in/unregistered users, address throttling, and security-policy vetoes do not pretend to be wrong credentials. These notifications never contain the password, TOTP code or stored hash. Backend failure notifications are transported inside the existing signed proxy state and deduplicated by failure ID; use the proxy for network-wide reporting and do not aggregate the same event from every node without deduplication.
 
 Bukkit events describe local backend presence: login is observed when signed authenticated state arrives; leaving for another backend causes a local logout with `BACKEND_LEAVE`. Registration stamps are deduplicated within a backend attachment, but a new attachment can observe the same registration stamp again. Use proxy events for network-wide registration/accounting. Repeated signed-state packets can produce state-change notifications without another login/register/logout.
 
@@ -172,14 +190,14 @@ public final class MaxAuthHook implements Listener {
     @EventHandler
     public void beforeAuthentication(MaxAuthPreAuthenticateEvent event) {
         // Perform a quick local check. No database/network blocking here.
-        if (event.getRequest().session().account().nickname().equalsIgnoreCase("BlockedExample")) {
+        if (event.getUsername().equalsIgnoreCase("BlockedExample")) {
             event.deny("This account is protected. Please contact server staff.");
         }
     }
 
     @EventHandler
     public void onLogin(MaxAuthLoginEvent event) {
-        var playerUuid = event.getSession().reference().playerUuid();
+        var playerUuid = event.getUniqueId();
         // Authentication was observed on this backend.
     }
 }
