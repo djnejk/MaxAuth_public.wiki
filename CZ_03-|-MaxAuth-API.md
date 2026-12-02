@@ -2,11 +2,24 @@
 
 Veřejné MaxAuth API umožňuje dalším pluginům zjistit stav účtu a přihlášení, sledovat registraci/přihlášení/odhlášení, odmítnout autentizaci a provádět výslovně povolené autentizační operace. Podporuje Velocity, BungeeCord i Bukkit backendy.
 
-**Verze SDK: `1.0.0` · Java 17 nebo novější**
+**Verze SDK: `1.0.1` · Java 17 nebo novější**
 
-[Stáhnout MaxAuth API 1.0.0](https://github.com/djnejk/MaxAuth_public/tree/b601c8618289712cab41ebf05f75c16661ae5cc5/API%20SDK) · [Stáhnout MaxAuth](https://www.spigotmc.org/resources/135024/) · [English documentation](https://github.com/djnejk/MaxAuth_public/wiki/03-%7C-MaxAuth-API)
+[Stáhnout MaxAuth API 1.0.1](https://github.com/djnejk/MaxAuth_public/tree/main/API%20SDK) · [Stáhnout MaxAuth](https://www.spigotmc.org/resources/135024/) · [English documentation](https://github.com/djnejk/MaxAuth_public/wiki/03-%7C-MaxAuth-API)
 
-Odkaz na SDK je zatím zástupný pro následné zveřejnění. Použijte `MaxAuth-api-1.0.0.jar` z odpovídajícího vydání s podporou API. Staršímu MaxAuth samotné přidání SDK podporu API nedoplní.
+Pro přímé gettery a neúspěšné přihlašovací eventy níže použijte aktualizované `MaxAuth-api-1.0.1.jar` z MaxAuth **1.1.13 nebo novějšího**. Původní metody a konstruktory 1.0.0 zůstávají dostupné. Staršímu MaxAuth samotné přidání SDK podporu API nedoplní.
+
+## Jednoduché event hooky
+
+Nativní eventy mají přímé `getPlayer()`, `getUniqueId()`, `getUsername()`, `isRegistered()`, `isLoggedIn()`, `getAccountType()` a `getAuthenticationSource()`. Pro běžný hook není nutné rozbalovat `getSession()`/`getChange()`; pro pokročilé použití zůstávají zachované. Pre-auth eventy mají stejné gettery identity/stavu a navrhovaný zdroj autentizace, ale skutečný připojený hráč ještě nemusí existovat.
+
+```java
+@com.velocitypowered.api.event.Subscribe
+public void onLogin(com.djdevs.maxauth.api.event.velocity.MaxAuthLoginEvent event) {
+    var player = event.getPlayer();
+    var uuid = event.getUniqueId();
+    boolean mojangSession = event.getAuthenticationSource() == com.djdevs.maxauth.api.AuthenticationSource.MOJANG_SESSION;
+}
+```
 
 ## Přidání SDK do pluginu
 
@@ -16,7 +29,7 @@ Gradle se staženým souborem:
 
 ```groovy
 dependencies {
-    compileOnly files('libs/MaxAuth-api-1.0.0.jar')
+    compileOnly files('libs/MaxAuth-api-1.0.1.jar')
     // API své platformy přidejte rovněž jako compileOnly.
 }
 ```
@@ -24,7 +37,7 @@ dependencies {
 Pro Maven nejdříve nainstalujte stažené SDK do lokálního repozitáře svého vývojového počítače:
 
 ```text
-mvn install:install-file -Dfile=MaxAuth-api-1.0.0.jar -DgroupId=com.djdevs.maxauth -DartifactId=maxauth-api -Dversion=1.0.0 -Dpackaging=jar
+mvn install:install-file -Dfile=MaxAuth-api-1.0.1.jar -DgroupId=com.djdevs.maxauth -DartifactId=maxauth-api -Dversion=1.0.1 -Dpackaging=jar
 ```
 
 Potom ho přidejte jako `provided`; stejně tak přidejte API své platformy:
@@ -33,7 +46,7 @@ Potom ho přidejte jako `provided`; stejně tak přidejte API své platformy:
 <dependency>
     <groupId>com.djdevs.maxauth</groupId>
     <artifactId>maxauth-api</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -95,6 +108,8 @@ api.getSession(playerUuid).ifPresent(session -> {
 
 boolean loggedInHere = api.isLoggedIn(playerUuid);
 boolean registeredHere = api.isRegistered(playerUuid);
+boolean authenticatedHere = api.isAuthenticated(playerUuid); // alias isLoggedIn
+boolean registeredOnline = api.isRegistered("ExamplePlayer"); // pouze tento uzel, nikoliv offline lookup
 
 api.findAccountByNickname("ExamplePlayer").thenAccept(account -> {
     account.ifPresent(found -> {
@@ -144,7 +159,7 @@ Guard dostává neměnný request. Vraťte stage rychle a uvnitř guardu nebloku
 
 Proxy nastavení `apiAuthenticationTimeoutMillis` určuje společný časový limit, výchozí `3000` ms, v rozsahu `100`–`10000` ms. Z guardu nečekejte na mutační API operace; pro odmítnutí použijte vlastní rozhodnutí guardu. Operace při probíhající bezpečnostní kontrole vracejí `BUSY`.
 
-U Mojang/Floodgate může být ověřený provider účet a automatická registrace uložena ještě před následným odmítnutím integrací. Odmítnutí zabrání aktuálnímu přístupu, ale nevrací zpět platné ověření providera. `MaxAuthRegisterEvent` proto nezaručuje následné přihlášení.
+U Mojang/Floodgate může být ověřený provider účet a automatická registrace uložena ještě před následným odmítnutím integrací. Odmítnutí zabrání aktuálnímu přístupu, ale nevrací zpět platné ověření providera. Hráčský registrační event počká na přijatého připojeného hráče; odmítnutý provider handshake jej nevyvolá.
 
 ## Nativní eventy platforem
 
@@ -153,12 +168,15 @@ Eventy jsou v balíčcích `com.djdevs.maxauth.api.event.bukkit`, `.bungee` nebo
 | Event | Význam |
 | --- | --- |
 | `MaxAuthPreAuthenticateEvent` | Navrhovaná autentizace; `deny("plain text reason")` ji odmítne |
-| `MaxAuthRegisterEvent` | Uložená registrace včetně automatické provider registrace a registrace administrátorem |
+| `MaxAuthRegisterEvent` | Uložená hráčská registrace včetně automatické provider registrace a registrace připojeného hráče administrátorem |
 | `MaxAuthLoginEvent` | Úspěšná autentizace aktuálního spojení |
 | `MaxAuthLogoutEvent` | Přihlášené spojení ztratilo autentizaci, odpojilo se nebo se vypíná |
+| `MaxAuthFailedLoginEvent` | Skutečně chybné heslo nebo 2FA; `getReason()` a jedinečné `getFailureId()`, bez přihlašovacích údajů |
 | `MaxAuthStateChangeEvent` | Změna/oznámení stavu s důvodem `ChangeReason` |
 
-Následné eventy mají `getSession()` a `getChange()` a nelze je zrušit. Proxy login/logout se neopakuje pro stejné připojení. Provider login event počká, až je skutečný proxy hráč připojen. Odhlášení může vzniknout i bez `/logout`. `/destroysession` ruší uloženou session, nikoliv autentizaci již přihlášeného aktuálního spojení.
+State/login/register/logout eventy mají stále `getSession()` a `getChange()` a nelze je zrušit. Failed login má místo změny stavu `getFailure()`. Proxy login/logout se neopakuje pro stejné připojení. Automatická provider registrace i login počkají na skutečného připojeného hráče, v pořadí registrace a potom login. Registrace offline administrátorem nemá hráče a nevyvolává hráčský registrační event. `getPlayer()` může být null pro offline změny stavu a eventy vytvořené původním/manuálním konstruktorem; připojený login/register/failed-login dostává nativního hráče. Logout zachovává hráče původního spojení, i když už stejné UUID používá nové spojení. Odhlášení může vzniknout i bez `/logout`. `/destroysession` ruší uloženou session, nikoliv autentizaci již přihlášeného aktuálního spojení.
+
+`MaxAuthFailedLoginEvent.getReason()` je `WRONG_PASSWORD` nebo `WRONG_SECOND_FACTOR`. Chybné použití příkazu, přihlášený/neregistrovaný účet, omezení pokusů a bezpečnostní veto se nevydávají za špatné heslo. Eventy neobsahují zadané heslo, TOTP kód ani hash. Backend dostává neúspěšné pokusy uvnitř již podepisovaného stavu proxy a odstraňuje opakování podle ID pokusu. Pro síťový reporting použijte proxy; nesčítejte stejný event z každého uzlu bez deduplikace.
 
 Bukkit eventy popisují lokální přítomnost na backendu: login nastává po přijetí podepsaného přihlášeného stavu, přechod na jiný backend vyvolá lokální logout s `BACKEND_LEAVE`. Registrační značka se v rámci jednoho připojení na backend neopakuje, ale nové připojení ji může zaznamenat znovu. Pro síťově jednorázovou evidenci registrací použijte proxy eventy. Opakované stavové zprávy mohou vyvolat state-change event bez dalšího login/register/logout eventu.
 
@@ -172,14 +190,14 @@ public final class MaxAuthHook implements Listener {
     @EventHandler
     public void beforeAuthentication(MaxAuthPreAuthenticateEvent event) {
         // Jen rychlá lokální kontrola, bez blokujících DB/síťových dotazů.
-        if (event.getRequest().session().account().nickname().equalsIgnoreCase("BlockedExample")) {
+        if (event.getUsername().equalsIgnoreCase("BlockedExample")) {
             event.deny("This account is protected. Please contact server staff.");
         }
     }
 
     @EventHandler
     public void onLogin(MaxAuthLoginEvent event) {
-        var playerUuid = event.getSession().reference().playerUuid();
+        var playerUuid = event.getUniqueId();
         // Tento backend zaznamenal autentizovaného hráče.
     }
 }
