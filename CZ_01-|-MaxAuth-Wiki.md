@@ -1,8 +1,8 @@
 # MaxAuth Wiki
 
-MaxAuth je proxy-first autentizační a identity plugin pro Minecraft networky. Chrání cracked účty heslem, ověřuje premium Java hráče pomocí aktuálního spojení, rozeznává Bedrock hráče pomocí Floodgate API proof, přiděluje stabilní backend UUID a nepustí neautentizovaného hráče na chráněný server.
+MaxAuth chrání hráčské účty na Minecraft sítích používajících Velocity nebo BungeeCord. Cracked hráči se registrují a přihlašují heslem, premium Java hráči se mohou přihlašovat automaticky a Bedrock hráči se připojují přes Geyser a Floodgate.
 
-MaxAuth je moderní nástupce JPremium. Verze 1.0 nahrazuje starý autentizační model MaxAuth BETA explicitními typy účtů, identity proof vázaným na konkrétní připojení, podepsaným stavem mezi proxy a backendem a samostatným migračním nástrojem.
+Tento průvodce popisuje **MaxAuth 1.2.0**. Během registrace a přihlášení zůstává hráč chráněný a po přihlášení pokračuje na nastavený server. Pro přechod ze starého MaxAuth BETA nebo JPremium použij samostatný migrační nástroj podle průvodce migrací.
 
 **Veřejné odkazy:** [Stažení na SpigotMC](https://www.spigotmc.org/resources/135024/) · [Authentication Flow](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Flow) · [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) · [Migrace dat](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat) · [Issues](https://github.com/djnejk/MaxAuth_public/issues)
 
@@ -17,6 +17,8 @@ Backend část chrání hráče během autorizace. Umí blokovat pohyb, interakc
 
 ## Obsah
 
+- [Novinky v 1.2.0](#novinky-v-120)
+- [Aktualizace na 1.2.0](#aktualizace-na-120)
 - [Podporované platformy](#podporované-platformy)
 - [Základní princip](#základní-princip)
 - [Instalace](#instalace)
@@ -26,6 +28,7 @@ Backend část chrání hráče během autorizace. Umí blokovat pohyb, interakc
 - [Admin příkazy](#admin-příkazy)
 - [Permise](#permise)
 - [Autentizační flow](#autentizační-flow)
+- [PlaceholderAPI a LuckPerms](#placeholderapi-a-luckperms)
 - [Dvoufázové ověření](#dvoufázové-ověření)
 - [Captcha](#captcha)
 - [Limbo a main servery](#limbo-a-main-servery)
@@ -35,6 +38,32 @@ Backend část chrání hráče během autorizace. Umí blokovat pohyb, interakc
 - [Migrace dat](#migrace-dat)
 - [Bezpečnost backendu](#bezpečnost-backendu)
 - [Časté problémy](#časté-problémy)
+- [Veřejné API pro vývojáře](https://github.com/djnejk/MaxAuth_public/wiki/CZ_03-%7C-MaxAuth-API)
+
+## Novinky v 1.2.0
+
+Změny oproti veřejně vydané 1.1.8:
+
+- Přepracované připojování Bedrock/Floodgate hráčů a lepší podpora propojených Java/Bedrock účtů, i když se Xbox gamertag liší od Java nicku.
+- Propojení hráči mohou používat stávající účet a zachovat jeho serverové UUID v režimech REAL, OFFLINE a FIXED. Staré konflikty dvou účtů může správce zkontrolovat a vyřešit.
+- Vestavěné PlaceholderAPI placeholdery a LuckPerms kontexty pro typ účtu a stav přihlášení.
+- Veřejné API a samostatné API SDK 1.0.1 pro vývojáře dalších pluginů.
+- Referenční ID, srozumitelnější chyby účtů a volitelné odesílání referenčních hlášení na Discord pro snazší podporu.
+- Zachování původních ban/kick zpráv backendu a lepší přesměrování na náhradní servery.
+- Kompatibilita s Paper 26.4, včetně buildu 53-alpha.
+
+## Aktualizace na 1.2.0
+
+1. Zálohuj soubory MaxAuth, databázi a hráčská data.
+2. Vypni síť a nahraď MaxAuth na proxy i všech backendech stejným **JARem 1.2.0**.
+3. Stávající konfiguraci a zprávy ponech. Chybějící nastavení a klíče zpráv se doplní automaticky.
+4. Restartuj síť a před otevřením pro hráče ověř Java, Bedrock i propojené účty.
+
+**Z verze 1.1.8:** databázi není potřeba převádět. Existující UUID účtů zůstávají zachovaná.
+
+**Z MaxAuth BETA 0.9.x nebo JPremium:** nejprve použij samostatný [MaxAuth Migration Tool](https://github.com/djnejk/MaxAuth_public/wiki/CZ_02-%7C-Migrace-dat). Po dokončení a ověření migrace ponech `storageTableName: ''` prázdné.
+
+**Existující oddělené Java/Bedrock účty:** aktualizace je automaticky nesloučí ani nesmaže. Podle [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) zkontroluj konflikt a vyber účet, který má zůstat. Inventáře, ranky, homes ani postup druhého účtu se automaticky nepřevádějí.
 
 ## Podporované platformy
 
@@ -49,7 +78,7 @@ Backend:
 - Purpur
 - Spigot
 
-Folia zatím není pro tato backendová omezení ověřena pro vydání.
+Součástí kontrol tohoto vydání je Paper 26.4 build 53-alpha. Pro Minecraft 26.4 použij proxy build, který tuto verzi Minecraftu podporuje. Waterfall a Folia zatím nejsou pro toto vydání ověřené.
 
 Databáze:
 
@@ -60,13 +89,16 @@ Databáze:
 
 Java:
 
-- Java 17+
+- Java 17+ pro MaxAuth. Samotný server nebo proxy mohou vyžadovat novější Javu.
 
 Volitelné backend pluginy:
 
 - ProtocolLib
 - BungeeGuard 1.4.0 nebo novější (starší vydání mají známé bezpečnostní chyby)
 - PlaceholderAPI
+- LuckPerms 5.4+ (volitelně na backendu i proxy)
+
+Na Paperu 26.4 použij kompatibilní vydání PlaceholderAPI; ověřování proběhlo s verzí **2.12.3**.
 
 ## Základní princip
 
@@ -105,7 +137,7 @@ online_mode: false
 ip_forward: true
 ```
 
-MaxAuth vybírá online nebo offline režim zvlášť pro každé spojení. Proto odmítne start, když je Bungee globálně online nebo je vypnuté předávání UUID. Každý backend musí používat `online-mode=false`, mít zapnutý Bungee forwarding a přijímat spojení pouze z proxy. Otestovaný základ je oficiální BungeeCord 1.21 build 2104. Waterfall zatím není release-validovaný.
+MaxAuth vybírá online nebo offline režim zvlášť pro každé spojení. Proto odmítne start, když je Bungee globálně online nebo je vypnuté předávání UUID. Každý backend musí používat `online-mode=false`, mít zapnutý Bungee forwarding a přijímat spojení pouze z proxy. Použij oficiální BungeeCord build podporující Minecraft verzi tvých backendů. Waterfall zatím není pro toto vydání ověřený.
 
 Bez BungeeGuardu nastav stejný MaxAuth `accessToken` na Bungee i na všech backendech. MaxAuth vloží token do backend handshake předtím, než Bungee přidá IP adresu, stabilní UUID a vlastnosti profilu. Pokud je BungeeGuard 1.4.0 nebo novější na proxy i backendu, ochranu handshake přebírá BungeeGuard a MaxAuth dál používá svůj samostatně podepsaný state channel. Starší vydání BungeeGuardu mají známé bezpečnostní chyby. Aktivní režim se vypíše při startu.
 
@@ -667,6 +699,10 @@ Permission je defaultně pro OP.
 
 ### Bedrock hráč
 
+Konflikty Floodgate mají samostatné zprávy pro účet chráněný heslem, více nalezených účtů, rozdílné provider identity a konflikt backend UUID. Chyby určené pro podporu zobrazují reference ID a ukládají se do `reference.log` na proxy. Z konzole lze použít `/maxauth reference <id>` a `/maxauth floodgate inspect <id>`. Řízená oprava má kroky `floodgate prepare <reference-id> <target-account-id>` a `floodgate apply <plan-id> confirm`. Vyžaduje ověření vlastnictví, offline účty, privátní zálohu a vědomý převod dat dalších pluginů. U heslového cracked/migrovaného účtu musí vlastník před přípravou plánu provést čerstvý login heslem a případně 2FA; session ani admin login nestačí. Úplný postup a omezení jsou v [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery). Nejde o automatické slučování při připojení.
+
+Výchozí Discord webhook `reference-log` má vybranou pouze kategorii `referenceLog`; pro odesílání je potřeba doplnit URL a zapnout `enabled`. `reference.log` neobsahuje hesla ani hashe. Naproti tomu zálohy `recovery/<plan-id>.json` obsahují úplné původní řádky včetně citlivých údajů: nezveřejňuj je ani je neposílej na Discord.
+
 Bedrock chování závisí na:
 
 ```yml
@@ -674,7 +710,71 @@ floodgateSupport:
   enabled: true
 ```
 
-Při zapnuté podpoře MaxAuth vyžaduje členství ověřené Floodgate API a před dokončením loginu identitu znovu zkontroluje. Tvar UUID se nikdy nepoužívá jako fallback. Bedrock identita propojená se stejným Mojang UUID bezpečně sdílí jeden účet typu `LINKED`.
+Na proxy nainstaluj Floodgate 2. Geyser umožňuje Bedrock klientům připojit se na Java síť a Floodgate ověřuje jejich Bedrock účet. Samotný prefix nicku nikdy hráči nedovolí přeskočit přihlášení. Propojený Xbox a Java nick se mohou lišit.
+
+Na Velocity i BungeeCord ověřené propojení přes Floodgate použije existující MaxAuth účet a zachová jeho serverové UUID v režimech `REAL`, `OFFLINE` i `FIXED`. Java i Bedrock pak používají stejná serverová data. Pokud před propojením existoval pouze Bedrock účet, lze zachovat tento účet. U nového propojeného účtu se použije nastavený výchozí Java UUID režim. Nové nepropojené Bedrock účty používají své Bedrock UUID. Připojení přes Javu stále vyžaduje ověření oficiálního Java účtu.
+
+Pokud propojení odpovídá dvěma existujícím účtům, připojení se odmítne s referencí. Administrátor z konzole zvolí zachovaný účet pomocí `/maxauth floodgate prepare <reference-id> <retained-account-id>` a po kontrole plánu `/maxauth floodgate apply <plan-id> confirm`. Vybraný účet si ponechá UUID, heslo a nastavení; ostatní dotčené MaxAuth účty se odstraní až po privátní záloze. Jejich inventáře, ranky, domovy a postup se automaticky neslučují ani nepřenášejí: další Java i propojený Bedrock login použije data zachovaného účtu. Před potvrzením si přečti postup obnovy.
+
+Nepropojeným hráčům ponech nastavený Floodgate prefix. Stejný Java nick a Xbox gamertag mohou patřit různým lidem. Odstranění tečky z nicků v databázi není důkaz vlastnictví ani propojení účtů. Propojený hráč používá Java nick z ověřeného Floodgate propojení, i když se jeho původní gamertag liší.
+
+Podporované je globální propojení i lokální propojení s existujícím ověřeným Java účtem. Čistě lokální propojení s cracked účtem bez ověřené Mojang identity tento režim propojených premium účtů nepodporuje. Pokud takové nastavení používáš, kontaktuj podporu.
+
+Floodgate na backendech je volitelný. Pokud jej tam používáš, zapni `send-floodgate-data` ve Floodgate configu proxy a na backendy zkopíruj stejný Floodgate `key.pem`. Floodgate pouze na backendech nestačí.
+
+## PlaceholderAPI a LuckPerms
+
+MaxAuth obsahuje vlastní PlaceholderAPI expanzi pro Bukkit/Paper backendy. Nainstaluj PlaceholderAPI vedle MaxAuth a restartuj backend; žádná expanze z eCloudu se nestahuje. Integrace zůstává registrovaná po `/papi reload`. PlaceholderAPI se neinstaluje na Velocity ani BungeeCord.
+
+| Placeholder | Výsledek |
+|---|---|
+| `%maxauth_account_type%` | `UNKNOWN`, `CRACKED`, `MIGRATED`, `JAVA_PREMIUM`, `FLOODGATE` nebo `LINKED` |
+| `%maxauth_auth_source%` | Způsob ověření aktuálního připojení, například `MOJANG_SESSION`, `FLOODGATE_API`, `PASSWORD` nebo `NONE` |
+| `%maxauth_is_premium%` | `true`, pokud má účet ověřenou Mojang identitu, včetně propojených účtů |
+| `%maxauth_is_mojang%` | `true` pouze pro aktuálně přihlášené Java připojení ověřené Mojangem |
+| `%maxauth_is_bedrock%` | `true` pouze pro aktuálně přihlášené Floodgate připojení |
+| `%maxauth_is_cracked%` | `true` pro lokální `CRACKED`/`MIGRATED` flow; neprokazuje, zda si člověk koupil Minecraft |
+| `%maxauth_is_linked%` | `true` pro účet `LINKED` |
+| `%maxauth_is_registered%` | Zda je účet registrovaný |
+| `%maxauth_is_authenticated%` | Zda je aktuální připojení přihlášené |
+| `%maxauth_account_id%` | Interní UUID účtu |
+| `%maxauth_backend_uuid%` | Stabilní UUID používané pro serverová hráčská data |
+| `%maxauth_mojang_uuid%` | Uložené Mojang UUID, případně prázdný string |
+| `%maxauth_bedrock_uuid%` | Uložené Bedrock UUID, případně prázdný string |
+
+Propojený hráč připojený přes Bedrock má `is_premium=true`, `is_linked=true`, `is_bedrock=true` a `is_mojang=false`. Stejný účet připojený přes Javu a ověřený Mojangem má `is_mojang=true` a `is_bedrock=false`. Admin login ani session podle IP nejsou Mojang session proof.
+
+Dokud stav účtu není dostupný, vrací se `UNKNOWN`/`NONE`, `false` nebo prázdná UUID. Offline účty se přes placeholdery nenačítají. Chat, TAB či scoreboard plugin musí podporovat PlaceholderAPI; samotná LuckPerms metadata placeholdery nevykreslují.
+
+Ověření na backendu:
+
+```text
+/papi parse me %maxauth_account_type%
+/papi parse me %maxauth_is_premium%
+/papi parse me %maxauth_is_mojang%
+```
+
+LuckPerms integrace je volitelná a funguje na Bukkit, Velocity i BungeeCord. Přidává dynamické kontexty, nevytváří skupiny, neukládá permission nodes ani trvale nepřiřazuje ranky. Nainstaluj LuckPerms na uzly, kde chceš kontexty používat, a restartuj je. Hodnoty se aktualizují při změně MaxAuth session.
+
+| LuckPerms kontext | Hodnoty |
+|---|---|
+| `maxauth:account-type` | Typ účtu malými písmeny, například `java_premium`, `cracked`, `linked`, `unknown` |
+| `maxauth:auth-source` | Způsob ověření malými písmeny, například `mojang_session`, `floodgate_api`, `password`, `none` |
+| `maxauth:premium` | Stejný význam jako `is_premium` |
+| `maxauth:mojang` | Stejný význam jako `is_mojang` |
+| `maxauth:bedrock` | Stejný význam jako `is_bedrock` |
+| `maxauth:cracked` | Stejný význam jako `is_cracked` |
+| `maxauth:linked` | Stejný význam jako `is_linked` |
+| `maxauth:registered` | `true` / `false` |
+| `maxauth:authenticated` | `true` / `false` |
+
+Příklad backend LuckPerms příkazu pro permission dostupnou přihlášeným Java hráčům ověřeným Mojangem ve skupině default:
+
+```text
+/lp group default permission set example.premium true maxauth:authenticated=true maxauth:mojang=true
+```
+
+Pokud mají podmínku splnit i propojené Bedrock účty, použij místo `maxauth:mojang=true` kontext `maxauth:premium=true`. Pro oprávnění podle typu či identity účtu přidej také `maxauth:authenticated=true`: uložená identita účtu a přihlášené připojení jsou dvě různé věci. Placeholdery ani permission kontexty nenahrazují MaxAuth autentizaci.
 
 ## Dvoufázové ověření
 
@@ -750,9 +850,9 @@ Lze nastavit více serverů:
 mainServerNames: [lobby, survival, skyblock]
 ```
 
-Více serverů slouží jako fallback. MaxAuth zkusí každý registrovaný fallback nejvýše jednou v rámci jednoho řetězce připojení. Pokud není dostupný žádný cíl, hráče odpojí konfigurovatelnou zprávou `serverUnavailable` místo nekonečné redirect smyčky.
+Více serverů slouží jako fallback. MaxAuth zkusí každý registrovaný fallback nejvýše jednou v rámci jednoho řetězce připojení. Pokud není dosažitelný žádný cíl a backend neposlal důvod odmítnutí, hráče odpojí konfigurovatelnou zprávou `serverUnavailable` místo nekonečné redirect smyčky. Pokud backend poslal ban/kick zprávu, přednost má původní zpráva, i když další fallbacky nejsou dostupné. Zpráva si zachová formátování; na Velocity obsahuje důvod i oznámení o přesměrování. Funguje to také s MaxBans, bez zvláštního hooku nebo hledání slova „ban“ v textu.
 
-Na BungeeCord smí nepřihlášený hráč použít automatický lobby fallback pouze tehdy, když cílí na jiný nakonfigurovaný limbo server. Fallback na main server se odmítne. Obsloužené jsou počáteční (`CONNECTING`) i herní (`CONNECTED`) backend kicky; pokud nezbývá bezpečný cíl, hráč dostane `serverUnavailable`.
+Na BungeeCord smí nepřihlášený hráč použít automatický lobby fallback pouze tehdy, když cílí na jiný nakonfigurovaný limbo server. Fallback na main server se odmítne. Obsloužené jsou počáteční (`CONNECTING`) i herní (`CONNECTED`) backend kicky. Pokud nezbývá bezpečný cíl, hráče odpojí původní backend zprávou, případně `serverUnavailable`, když žádný důvod nepřišel. Ban/kick jednoho hráče neoznačí celý backend jako nedostupný pro ostatní. Přesměrování se stále řídí `disconnectRedirection`; zpráva o banu sama o sobě nepovoluje přístup na jiný server.
 
 ## Messages
 
