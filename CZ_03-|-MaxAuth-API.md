@@ -6,7 +6,7 @@ Veřejné MaxAuth API umožňuje dalším pluginům zjistit stav účtu a přihl
 
 [Stáhnout MaxAuth API 1.0.1](https://github.com/djnejk/MaxAuth_public/tree/main/API%20SDK) · [Stáhnout MaxAuth](https://www.spigotmc.org/resources/135024/) · [English documentation](https://github.com/djnejk/MaxAuth_public/wiki/03-%7C-MaxAuth-API)
 
-Pro přímé gettery a neúspěšné přihlašovací eventy níže použijte aktualizované `MaxAuth-api-1.0.1.jar` z MaxAuth **1.1.13 nebo novějšího**. Původní metody a konstruktory 1.0.0 zůstávají dostupné. Staršímu MaxAuth samotné přidání SDK podporu API nedoplní.
+**MaxAuth 1.2.0 obsahuje podporu API a je dodáván se SDK `MaxAuth-api-1.0.1.jar`.** Verze SDK je nezávislá na verzi pluginu; původní metody a konstruktory API 1.0.0 zůstávají dostupné. SDK použijte jako závislost při vývoji a na server nainstalujte plný MaxAuth plugin. Samotné SDK nedoplní podporu API do starších vydání, například 1.1.8.
 
 ## Jednoduché event hooky
 
