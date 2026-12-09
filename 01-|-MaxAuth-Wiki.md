@@ -1,8 +1,8 @@
 # MaxAuth Wiki
 
-MaxAuth is a proxy-first authentication and identity plugin for Minecraft networks. It protects cracked accounts with passwords, verifies premium Java players through the current connection, recognizes Bedrock players through Floodgate API proof, assigns stable backend UUIDs, and keeps unauthenticated players isolated from protected servers.
+MaxAuth protects player accounts on Minecraft networks using Velocity or BungeeCord. Cracked players register and log in with a password, premium Java players can log in automatically, and Bedrock players are supported through Geyser and Floodgate.
 
-MaxAuth is designed as a modern successor to JPremium. Version 1.0 replaces the earlier MaxAuth BETA authentication model with explicit account types, connection-bound identity proof, signed proxy/backend state, and a separate migration tool.
+This guide covers **MaxAuth 1.2.0**. Players remain protected during registration and login, then continue to your configured server. Existing MaxAuth BETA and JPremium users should follow the separate migration guide before updating.
 
 **Public links:** [Download on SpigotMC](https://www.spigotmc.org/resources/135024/) · [Authentication Flow](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Flow) · [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) · [Data Migration](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration) · [Issues](https://github.com/djnejk/MaxAuth_public/issues)
 
@@ -17,6 +17,8 @@ The backend plugin protects players during authorization. It can restrict moveme
 
 ## Table of Contents
 
+- [What's New in 1.2.0](#whats-new-in-120)
+- [Updating to 1.2.0](#updating-to-120)
 - [Supported Platforms](#supported-platforms)
 - [Core Concept](#core-concept)
 - [Installation](#installation)
@@ -26,6 +28,7 @@ The backend plugin protects players during authorization. It can restrict moveme
 - [Admin Commands](#admin-commands)
 - [Permissions](#permissions)
 - [Authentication Flow](#authentication-flow)
+- [PlaceholderAPI and LuckPerms](#placeholderapi-and-luckperms)
 - [Two-Factor Authentication](#two-factor-authentication)
 - [Captcha](#captcha)
 - [Limbo and Main Servers](#limbo-and-main-servers)
@@ -37,6 +40,32 @@ The backend plugin protects players during authorization. It can restrict moveme
 - [Backend Security](#backend-security)
 - [Troubleshooting](#troubleshooting)
 - [Recommended Minimal Setup](#recommended-minimal-setup)
+- [Public API for developers](https://github.com/djnejk/MaxAuth_public/wiki/03-%7C-MaxAuth-API)
+
+## What's New in 1.2.0
+
+Compared with the public 1.1.8 release:
+
+- Reworked Bedrock/Floodgate login and improved support for linked Java/Bedrock accounts, including different Xbox and Java names.
+- Linked players can keep their existing account and server UUID in REAL, OFFLINE and FIXED modes. Administrators can review and resolve old duplicate-account conflicts.
+- Built-in PlaceholderAPI placeholders and LuckPerms contexts for account type and login status.
+- A public API and separate API SDK 1.0.1 for other plugin developers.
+- Reference IDs, clearer account errors and optional Discord reference reports to help with support.
+- Original backend ban/kick messages are preserved, with improved fallback handling.
+- Paper 26.4 compatibility, including build 53-alpha.
+
+## Updating to 1.2.0
+
+1. Back up your MaxAuth files, database and player data.
+2. Stop the network and replace MaxAuth on the proxy and every backend with the same **1.2.0 JAR**.
+3. Keep your existing configuration and messages. Missing settings and message keys are added automatically.
+4. Restart and check Java, Bedrock and linked-account logins before opening the network to players.
+
+**From 1.1.8:** no database conversion is required. Existing account UUIDs are kept.
+
+**From MaxAuth BETA 0.9.x or JPremium:** use the separate [MaxAuth Migration Tool](https://github.com/djnejk/MaxAuth_public/wiki/02-%7C-Data-Migration) first. After completing and verifying migration, leave `storageTableName: ''` empty.
+
+**Existing separate Java/Bedrock accounts:** updating does not automatically merge or delete them. Use [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) to review the conflict and choose the account to keep. Inventories, ranks, homes and progress belonging to a discarded account are not transferred automatically.
 
 ## Supported Platforms
 
@@ -51,7 +80,7 @@ Backend:
 - Purpur
 - Spigot
 
-Folia is not currently release-validated for these backend restrictions.
+Paper 26.4 build 53-alpha is included in this release's compatibility checks. For Minecraft 26.4, use a proxy build that supports that Minecraft version. Waterfall and Folia have not been validated for this release.
 
 Databases:
 
@@ -62,13 +91,16 @@ Databases:
 
 Java:
 
-- Java 17+
+- Java 17+ for MaxAuth. Your server or proxy may require a newer Java version.
 
 Optional backend plugins:
 
 - ProtocolLib
 - BungeeGuard 1.4.0 or newer (older releases have known security issues)
 - PlaceholderAPI
+- LuckPerms 5.4+ (optional on the backend and/or proxy)
+
+On Paper 26.4, use a compatible PlaceholderAPI release; testing used **2.12.3**.
 
 ## Core Concept
 
@@ -107,7 +139,7 @@ online_mode: false
 ip_forward: true
 ```
 
-MaxAuth selects online or offline mode separately for each connection. It therefore refuses to start when Bungee is globally online or UUID forwarding is disabled. Each backend must use `online-mode=false`, enable Bungee forwarding, and accept connections only from the proxy. Official BungeeCord 1.21 build 2104 is the tested baseline. Waterfall is not currently release-validated.
+MaxAuth selects online or offline mode separately for each connection. It therefore refuses to start when Bungee is globally online or UUID forwarding is disabled. Each backend must use `online-mode=false`, enable Bungee forwarding, and accept connections only from the proxy. Use an official BungeeCord build that supports the Minecraft version of your backends. Waterfall has not been validated for this release.
 
 Without BungeeGuard, configure the same MaxAuth `accessToken` on Bungee and every backend. MaxAuth writes the token into the backend handshake before Bungee appends the forwarded IP, stable UUID, and profile properties. With BungeeGuard 1.4.0 or newer installed on both proxy and backend, BungeeGuard owns handshake admission and MaxAuth keeps its separately signed state channel. Older BungeeGuard releases have known security issues. Startup logs which mode is active.
 
@@ -685,6 +717,8 @@ This permission defaults to OP.
 
 ### Bedrock Player
 
+Floodgate conflicts now receive distinct messages for password-account ownership, multiple matching accounts, mismatched providers and backend UUID conflicts. Support incidents display a reference ID and are recorded in proxy `reference.log`. Staff can use console `/maxauth reference <id>` and `/maxauth floodgate inspect <id>`. Reviewed repairs use `floodgate prepare <reference-id> <target-account-id>` and `floodgate apply <plan-id> confirm`; they require ownership checks, offline accounts, private backups and deliberate external player-data conversion. Read [Authentication Recovery](https://github.com/djnejk/MaxAuth_public/wiki/Authentication-Recovery) before using them. They are not automatic account merges during login.
+
 Bedrock behavior depends on:
 
 ```yml
@@ -692,7 +726,71 @@ floodgateSupport:
   enabled: true
 ```
 
-When enabled, MaxAuth requires Floodgate API membership and revalidates the identity before login completes. UUID patterns are never used as a fallback. A Bedrock identity linked to the same Mojang UUID shares one `LINKED` account safely.
+Install Floodgate 2 on the proxy. Geyser lets Bedrock clients connect to the Java network, and Floodgate verifies their Bedrock account. A nickname prefix alone never allows a player to skip authentication. Linked Xbox and Java names may differ.
+
+On Velocity and BungeeCord, a verified Floodgate link uses the existing MaxAuth account and keeps its server UUID in `REAL`, `OFFLINE` and `FIXED` modes. Switching between Java and Bedrock therefore uses the same server data. If only a Bedrock account exists before linking, that account can be retained. For a new linked account, the configured initial Java UUID mode applies. New unlinked Bedrock accounts use their Bedrock UUID. Logging in through Java still requires the official Java account check.
+
+If the link matches two existing accounts, login is blocked with a support reference until an administrator explicitly chooses the retained account using console `/maxauth floodgate prepare <reference-id> <retained-account-id>` and `/maxauth floodgate apply <plan-id> confirm`. The selected account keeps its UUID, credentials and settings; the other affected MaxAuth accounts are removed after a private backup. Their inventories, ranks, homes and progress are not merged or transferred automatically: future Java and linked Bedrock logins use the retained account's data. Read the recovery guide before applying a plan.
+
+Keep the configured Floodgate prefix for unlinked players. A Java nickname and Xbox gamertag with the same spelling can belong to different people. Removing `.` from database nicknames does not prove ownership or link accounts. Linked players use the Java nickname supplied by verified Floodgate linking, even if the original gamertag differs.
+
+Global linking and local linking to an existing verified Java account are supported. A purely local link to a cracked-only account without a verified Mojang identity is not supported by this linked-premium flow; contact support if your setup uses that arrangement.
+
+Floodgate on backends is optional. If installed there, enable `send-floodgate-data` in the proxy Floodgate configuration and copy the same Floodgate `key.pem` to those backends. Installing Floodgate only on backends is not sufficient.
+
+## PlaceholderAPI and LuckPerms
+
+MaxAuth includes its own PlaceholderAPI expansion on Bukkit/Paper backends. Install PlaceholderAPI alongside MaxAuth and restart the backend; no eCloud expansion download is required. The expansion survives `/papi reload`. PlaceholderAPI is not installed on Velocity or BungeeCord.
+
+| Placeholder | Result |
+|---|---|
+| `%maxauth_account_type%` | `UNKNOWN`, `CRACKED`, `MIGRATED`, `JAVA_PREMIUM`, `FLOODGATE` or `LINKED` |
+| `%maxauth_auth_source%` | Current authentication source, such as `MOJANG_SESSION`, `FLOODGATE_API`, `PASSWORD` or `NONE` |
+| `%maxauth_is_premium%` | `true` when the account has a verified Mojang identity, including linked accounts |
+| `%maxauth_is_mojang%` | `true` only for a currently authenticated Java connection verified by Mojang |
+| `%maxauth_is_bedrock%` | `true` only for a currently authenticated Floodgate connection |
+| `%maxauth_is_cracked%` | `true` for the local `CRACKED`/`MIGRATED` account flow; this does not prove whether the person owns Minecraft |
+| `%maxauth_is_linked%` | `true` for a `LINKED` account |
+| `%maxauth_is_registered%` | Whether the account is registered |
+| `%maxauth_is_authenticated%` | Whether the current connection is authenticated |
+| `%maxauth_account_id%` | Internal account UUID |
+| `%maxauth_backend_uuid%` | Stable UUID used for server player data |
+| `%maxauth_mojang_uuid%` | Stored Mojang UUID, or an empty string |
+| `%maxauth_bedrock_uuid%` | Stored Bedrock UUID, or an empty string |
+
+A linked player joining through Bedrock has `is_premium=true`, `is_linked=true`, `is_bedrock=true` and `is_mojang=false`. The same account joining through Java with Mojang verification has `is_mojang=true` and `is_bedrock=false`. Admin login and address sessions do not become Mojang session proof.
+
+Before account state is available, values are `UNKNOWN`/`NONE`, `false` or empty UUID strings. Offline accounts are not loaded by these placeholders. A third-party chat, TAB or scoreboard plugin must support PlaceholderAPI to display them; LuckPerms metadata is not itself a PlaceholderAPI rendering engine.
+
+Test on a backend:
+
+```text
+/papi parse me %maxauth_account_type%
+/papi parse me %maxauth_is_premium%
+/papi parse me %maxauth_is_mojang%
+```
+
+LuckPerms integration is optional and available on Bukkit, Velocity and BungeeCord. It supplies dynamic contexts without creating groups, saving permission nodes or assigning permanent ranks. Install LuckPerms on each node where its contexts should apply, then restart. Contexts update when the MaxAuth session changes.
+
+| LuckPerms context | Values |
+|---|---|
+| `maxauth:account-type` | Lowercase account type, such as `java_premium`, `cracked`, `linked`, `unknown` |
+| `maxauth:auth-source` | Lowercase authentication source, such as `mojang_session`, `floodgate_api`, `password`, `none` |
+| `maxauth:premium` | Same meaning as `is_premium` |
+| `maxauth:mojang` | Same meaning as `is_mojang` |
+| `maxauth:bedrock` | Same meaning as `is_bedrock` |
+| `maxauth:cracked` | Same meaning as `is_cracked` |
+| `maxauth:linked` | Same meaning as `is_linked` |
+| `maxauth:registered` | `true` / `false` |
+| `maxauth:authenticated` | `true` / `false` |
+
+For example, this backend LuckPerms command makes an example permission available to authenticated Mojang Java sessions in the default group:
+
+```text
+/lp group default permission set example.premium true maxauth:authenticated=true maxauth:mojang=true
+```
+
+Use `maxauth:premium=true` instead of `maxauth:mojang=true` if linked Bedrock accounts should qualify too. When using account-type/identity contexts to grant access, also require `maxauth:authenticated=true`: stored account identity and an authenticated connection are different things. Neither placeholders nor permission contexts replace MaxAuth authentication.
 
 ## Two-Factor Authentication
 
@@ -773,9 +871,9 @@ Multiple servers can be configured:
 mainServerNames: [lobby, survival, skyblock]
 ```
 
-Multiple entries work as fallbacks. MaxAuth tries each registered fallback at most once per connection chain. If every target is unavailable, the player is disconnected with the configurable `serverUnavailable` message instead of entering a redirect loop.
+Multiple entries work as fallbacks. MaxAuth tries each registered fallback at most once per connection chain. If no target can be reached and no backend supplied a rejection reason, the player is disconnected with the configurable `serverUnavailable` message instead of entering a redirect loop. If a backend supplied a ban/kick message, that original message takes priority, including when later fallbacks are unreachable. Backend messages keep their formatting; Velocity redirect notifications also include the supplied reason. This applies to ban plugins such as MaxBans without a plugin-specific hook or keyword matching.
 
-On BungeeCord, unauthenticated players may use Bungee's automatic lobby fallback only when the target is another configured limbo server. A fallback to a main server is denied. Both initial (`CONNECTING`) and in-game (`CONNECTED`) backend kicks are handled; when no safe target remains, the player receives `serverUnavailable`.
+On BungeeCord, unauthenticated players may use Bungee's automatic lobby fallback only when the target is another configured limbo server. A fallback to a main server is denied. Both initial (`CONNECTING`) and in-game (`CONNECTED`) backend kicks are handled. When no safe target remains, the player is disconnected with the original backend rejection, or `serverUnavailable` if none was supplied. A per-player ban/kick does not mark the entire backend unavailable for other players. Kick redirection still follows `disconnectRedirection`; a supplied ban message is not interpreted as permission to enter another server.
 
 ## Messages
 
