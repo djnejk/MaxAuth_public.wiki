@@ -6,7 +6,7 @@ The public MaxAuth API lets other plugins inspect authentication state, observe 
 
 [Download MaxAuth API 1.0.1](https://github.com/djnejk/MaxAuth_public/tree/main/API%20SDK) · [MaxAuth download](https://www.spigotmc.org/resources/135024/) · [Česká dokumentace](https://github.com/djnejk/MaxAuth_public/wiki/CZ_03-%7C-MaxAuth-API)
 
-Use the updated `MaxAuth-api-1.0.1.jar` supplied with MaxAuth **1.1.13 or newer** for the direct event accessors and failed-login events below. Original 1.0.0 methods and constructors remain available. Older MaxAuth releases do not gain API support by installing the SDK.
+**MaxAuth 1.2.0 includes API support and is supplied with SDK `MaxAuth-api-1.0.1.jar`.** The SDK version is independent of the plugin version; original API 1.0.0 methods and constructors remain available. Use the SDK as a development dependency, and install the full MaxAuth plugin on servers. The SDK alone does not add API support to older releases such as 1.1.8.
 
 ## Simple event hooks
 
